@@ -262,6 +262,57 @@ mod win32 {
         }
     }
 
+    pub fn get_position() -> Option<(i32, i32)> {
+        let hwnd = find_self_hwnd();
+        if hwnd.is_null() {
+            return None;
+        }
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        unsafe {
+            if GetWindowRect(hwnd, &mut rect) != 0 {
+                Some((rect.left, rect.top))
+            } else {
+                None
+            }
+        }
+    }
+
+    pub fn set_position(x: i32, y: i32) {
+        let hwnd = find_self_hwnd();
+        if hwnd.is_null() {
+            return;
+        }
+        let mut work = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let mut win = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        unsafe {
+            let (mut target_x, mut target_y) = (x, y);
+            if SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                &mut work as *mut RECT as *mut core::ffi::c_void,
+                0,
+            ) != 0
+                && GetWindowRect(hwnd, &mut win) != 0
+            {
+                let w = win.right - win.left;
+                let h = win.bottom - win.top;
+                let max_x = (work.right - w).max(work.left);
+                let max_y = (work.bottom - h).max(work.top);
+                target_x = x.clamp(work.left, max_x);
+                target_y = y.clamp(work.top, max_y);
+            }
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                target_x,
+                target_y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+
     pub fn apply_opacity(opacity: f32) {
         let alpha = (opacity.clamp(0.45, 1.0) * 255.0).round() as u8;
         LAST_OPACITY.store(alpha as usize, Ordering::Release);
@@ -375,6 +426,24 @@ impl PlatformBridge for WindowsBridge {
     fn dock_to_bottom(&self) {
         #[cfg(windows)]
         win32::dock_to_bottom();
+    }
+
+    fn get_window_position(&self) -> Option<(i32, i32)> {
+        #[cfg(windows)]
+        {
+            win32::get_position()
+        }
+        #[cfg(not(windows))]
+        {
+            None
+        }
+    }
+
+    fn set_window_position(&self, x: i32, y: i32) {
+        #[cfg(windows)]
+        win32::set_position(x, y);
+        #[cfg(not(windows))]
+        let _ = (x, y);
     }
 
     fn set_window_opacity(&self, opacity: f32) {

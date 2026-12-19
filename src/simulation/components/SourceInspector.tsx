@@ -119,6 +119,14 @@ export function SourceInspector({ open, initialTab, onClose }: SourceInspectorPr
           >
             <div>
               <div className="text-xs" style={{ color: "var(--bb-muted)" }}>
+                GitHub Windows Setup Installer
+              </div>
+              <div className="mt-1 font-mono-code text-sm font-medium break-all">
+                {APP_VERSION.releaseSetup}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs" style={{ color: "var(--bb-muted)" }}>
                 GitHub Windows Executable
               </div>
               <div className="mt-1 font-mono-code text-sm font-medium break-all">

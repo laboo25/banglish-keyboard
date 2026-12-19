@@ -7,6 +7,7 @@ import platformModRs from "../../../keyboard/src/platform/mod.rs?raw";
 import windowsInjectRs from "../../../keyboard/src/platform/windows_inject.rs?raw";
 import registryModRs from "../../../keyboard/src/registry/mod.rs?raw";
 import layoutRegistryRs from "../../../keyboard/src/registry/layout_registry.rs?raw";
+import stateStoreRs from "../../../keyboard/src/registry/state_store.rs?raw";
 import themeRegistryRs from "../../../keyboard/src/registry/theme_registry.rs?raw";
 import banglaEngineRs from "../../../keyboard/src/registry/bangla_engine.rs?raw";
 import themeSlint from "../../../keyboard/ui/styles/theme.slint?raw";
@@ -20,6 +21,7 @@ import optionsPanelSlint from "../../../keyboard/ui/components/options_panel.sli
 import emojiPanelSlint from "../../../keyboard/ui/components/emoji_panel.slint?raw";
 import iconGlyphSlint from "../../../keyboard/ui/components/icon_glyph.slint?raw";
 import cargoYml from "../../../.github/workflows/cargo.yml?raw";
+import installerIss from "../../../keyboard/installer/bornoboard.iss?raw";
 
 import themeMd from "../../../theme.MD?raw";
 import projectInstructionMd from "../../../project instruction.MD?raw";
@@ -61,6 +63,7 @@ export const KEYBOARD_SOURCE_FILES: readonly InspectedFile[] = [
   entry("keyboard/src/platform/windows_inject.rs", "Rust Core", "rust", windowsInjectRs),
   entry("keyboard/src/registry/mod.rs", "Rust Core", "rust", registryModRs),
   entry("keyboard/src/registry/layout_registry.rs", "Rust Core", "rust", layoutRegistryRs),
+  entry("keyboard/src/registry/state_store.rs", "Rust Core", "rust", stateStoreRs),
   entry("keyboard/src/registry/theme_registry.rs", "Rust Core", "rust", themeRegistryRs),
   entry("keyboard/src/registry/bangla_engine.rs", "Rust Core", "rust", banglaEngineRs),
   entry("keyboard/ui/styles/theme.slint", "Slint UI", "slint", themeSlint),
@@ -73,6 +76,7 @@ export const KEYBOARD_SOURCE_FILES: readonly InspectedFile[] = [
   entry("keyboard/ui/components/emoji_panel.slint", "Slint UI", "slint", emojiPanelSlint),
   entry("keyboard/ui/components/key_rows.slint", "Slint UI", "slint", keyRowsSlint),
   entry("keyboard/ui/components/key_button.slint", "Slint UI", "slint", keyButtonSlint),
+  entry("keyboard/installer/bornoboard.iss", "CI / Release", "inno", installerIss),
   entry(".github/workflows/cargo.yml", "CI / Release", "yaml", cargoYml),
 ];
 

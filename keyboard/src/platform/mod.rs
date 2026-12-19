@@ -21,6 +21,12 @@ pub trait PlatformBridge {
     /// Docks the floating keyboard centered just above the Windows taskbar.
     fn dock_to_bottom(&self);
 
+    /// Reads current top-left screen position of the floating window.
+    fn get_window_position(&self) -> Option<(i32, i32)>;
+
+    /// Restores top-left screen position, clamped to visible work area.
+    fn set_window_position(&self, x: i32, y: i32);
+
     /// Updates window opacity (0.45 ..= 1.0).
     fn set_window_opacity(&self, opacity: f32);
 

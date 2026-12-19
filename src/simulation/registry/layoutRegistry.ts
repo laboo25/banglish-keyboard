@@ -184,7 +184,7 @@ export const KEYBOARD_LAYOUTS: Record<Exclude<LayoutId, "emoji">, LayoutSpec> = 
       ),
       ["@", "#", "৳", "$", "%", "&", "-", "+", "(", ")"].map((s) => k(s)),
       [
-        action("lang", "অভ্র", "lang", 1.38),
+        k("=", { weight: 1.38, alts: ["=", "±", "×", "÷"] }),
         ...["*", "\"", "'", ":", ";", "!", "?", "/"].map((s) => k(s)),
         action("backspace", "⌫", "backspace", 1.48),
       ],

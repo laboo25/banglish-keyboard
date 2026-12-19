@@ -1,5 +1,4 @@
 import {
-  GripHorizontal,
   Volume2,
   VolumeX,
   Minimize2,
@@ -22,7 +21,7 @@ interface KeyboardToolbarProps {
   onHide: () => void;
 }
 
-/** Headless movable drag strip mirroring keyboard/ui/components/drag_handle.slint. */
+/** Headless movable drag strip with exact window-centered minimal grab handle. */
 export function KeyboardToolbar({
   layoutLabel,
   soundOn,
@@ -38,36 +37,47 @@ export function KeyboardToolbar({
     "kb-hover-item flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-[var(--kb-accent)]";
 
   return (
-    <div className="flex h-9 items-center justify-between gap-2 px-2.5 select-none">
-      {/* Left + Center combined drag zone matching Slint DragHandle */}
+    <div className="relative flex h-9 items-center justify-between px-2.5 select-none">
+      {/* Full-width background drag zone matching Slint DragHandle */}
+      <div
+        onPointerDown={onDragStart}
+        aria-hidden="true"
+        className="absolute inset-0 cursor-grab rounded-t-xl active:cursor-grabbing"
+      />
+
+      {/* Left: Brand + version + active layout */}
+      <div
+        onPointerDown={onDragStart}
+        className="relative z-10 flex min-w-0 cursor-grab items-center gap-1.5 whitespace-nowrap active:cursor-grabbing"
+      >
+        <span className="font-bn text-[12px] font-semibold" style={{ color: "var(--kb-ink)" }}>
+          {APP_VERSION.banglaName}
+        </span>
+        <span className="font-mono-code text-[11px]" style={{ color: "var(--kb-muted)" }}>
+          v{APP_VERSION.version}
+        </span>
+        <span className="text-[11px]" aria-hidden="true" style={{ color: "var(--kb-muted)" }}>
+          ·
+        </span>
+        <span className="font-bn truncate text-[11px]" style={{ color: "var(--kb-muted)" }}>
+          {layoutLabel}
+        </span>
+      </div>
+
+      {/* Exact Center: Modern minimal grab handle */}
       <div
         onPointerDown={onDragStart}
         role="button"
         tabIndex={0}
         aria-label="Drag to move floating keyboard"
         title="Drag to move keyboard anywhere"
-        className="kb-drag-hover flex h-7 min-w-0 flex-1 cursor-grab items-center justify-between gap-2 rounded-md px-1 active:cursor-grabbing"
+        className="group absolute left-1/2 top-1/2 z-10 flex h-[22px] w-[68px] -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center bg-transparent active:cursor-grabbing"
       >
-        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-          <span className="font-bn text-[12px] font-semibold" style={{ color: "var(--kb-ink)" }}>
-            {APP_VERSION.banglaName}
-          </span>
-          <span className="text-[11px] font-mono-code" style={{ color: "var(--kb-muted)" }}>
-            v{APP_VERSION.version}
-          </span>
-          <span className="text-[11px]" aria-hidden="true" style={{ color: "var(--kb-muted)" }}>
-            ·
-          </span>
-          <span className="font-bn text-[11px] truncate" style={{ color: "var(--kb-muted)" }}>
-            {layoutLabel}
-          </span>
-        </div>
-
-        <GripHorizontal className="h-4 w-4 shrink-0 opacity-60" style={{ color: "var(--kb-muted)" }} />
-        <span className="hidden w-12 sm:block" aria-hidden="true" />
+        <span className="block h-1 w-[34px] rounded-full bg-[var(--kb-muted)] opacity-55 transition-all duration-150 group-hover:w-10 group-hover:opacity-85 group-active:w-11 group-active:bg-[var(--kb-accent)] group-active:opacity-100" />
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5" style={{ color: "var(--kb-ink)" }}>
+      {/* Right: Utility buttons */}
+      <div className="relative z-10 flex shrink-0 items-center gap-0.5" style={{ color: "var(--kb-ink)" }}>
         <button
           type="button"
           onClick={onToggleDock}

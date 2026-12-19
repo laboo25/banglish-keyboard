@@ -18,13 +18,14 @@ export component MainWindow inherits Window {
 
     in-out property <string> app-version: BornoTheme.version;
     in-out property <string> active-layout: "bn-phonetic";
+    in-out property <string> previous-layout: "bn-phonetic";
     in-out property <string> composing-text: "";
     in-out property <string> composing-raw: "";
     in-out property <[string]> suggestions: [];
     in-out property <bool> sound-on: true;
     in-out property <bool> docked: true;
     in-out property <bool> options-open: false;
-    in-out property <bool> shifted: false;
+    in-out property <string> shift-mode: "off";
 
     callback drag-started();
     callback drag-moved();
@@ -96,37 +97,47 @@ export component MainWindow inherits Window {
                 suggestions: root.suggestions;
                 composing-text: root.composing-text;
                 composing-raw: root.composing-raw;
-                active-layout: root.active-layout;
                 suggestion-picked(w) => { root.suggestion-picked(w); }
-                switch-layout(next) => {
-                    root.active-layout = next;
-                    root.shifted = false;
-                    root.layout-changed(next);
-                }
             }
 
             if root.active-layout == "emoji" : EmojiPanel {
                 pick(val) => { root.key-pressed(val); }
                 back => {
-                    root.active-layout = "bn-phonetic";
-                    root.layout-changed("bn-phonetic");
+                    root.active-layout = root.previous-layout;
+                    root.shift-mode = "off";
+                    root.layout-changed(root.previous-layout);
                 }
             }
 
             if root.active-layout != "emoji" : KeyGrid {
                 active-layout: root.active-layout;
-                shifted: root.shifted;
+                previous-layout: root.previous-layout;
+                shift-mode: root.shift-mode;
                 key-pressed(ch) => {
                     root.key-pressed(ch);
-                    if root.shifted {
-                        root.shifted = false;
+                    if root.shift-mode == "once" {
+                        root.shift-mode = "off";
                     }
                 }
                 control-pressed(act) => { root.control-pressed(act); }
-                shift-toggled => { root.shifted = !root.shifted; }
+                shift-toggled => {
+                    if root.shift-mode == "off" {
+                        root.shift-mode = "once";
+                    } else if root.shift-mode == "once" {
+                        root.shift-mode = "lock";
+                    } else {
+                        root.shift-mode = "off";
+                    }
+                }
                 switch-layout(next) => {
+                    if (next == "bn-symbols" || next == "emoji") && root.active-layout != "bn-symbols" && root.active-layout != "emoji" {
+                        root.previous-layout = root.active-layout;
+                    }
+                    if next != "bn-symbols" && next != "emoji" {
+                        root.previous-layout = next;
+                    }
                     root.active-layout = next;
-                    root.shifted = false;
+                    root.shift-mode = "off";
                     root.layout-changed(next);
                 }
             }

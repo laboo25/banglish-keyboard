@@ -47,7 +47,8 @@ jobs:
             "$env:APP_DIR/build.rs",
             "$env:APP_DIR/src/main.rs",
             "$env:APP_DIR/ui/main.slint",
-            "$env:APP_DIR/config/themes.json"
+            "$env:APP_DIR/config/themes.json",
+            "$env:APP_DIR/installer/bornoboard.iss"
           )
           foreach ($file in $required) {
             if (-not (Test-Path $file)) {
@@ -67,6 +68,7 @@ jobs:
           $tag = "v$ver"
           $exeName = "BornoBoard-v$ver-windows-x64.exe"
           $zipName = "BornoBoard-v$ver-windows-x64.zip"
+          $setupName = "BornoBoard-v$ver-Setup.exe"
 
           "version=$ver" >> $env:GITHUB_OUTPUT
           "channel=$channel" >> $env:GITHUB_OUTPUT
@@ -74,7 +76,8 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "exe_name=$exeName" >> $env:GITHUB_OUTPUT
           "zip_name=$zipName" >> $env:GITHUB_OUTPUT
-          Write-Host "Metadata -> tag=$tag channel=$channel prerelease=$isPrerelease artifact=$exeName"
+          "setup_name=$setupName" >> $env:GITHUB_OUTPUT
+          Write-Host "Metadata -> tag=$tag channel=$channel prerelease=$isPrerelease exe=$exeName setup=$setupName"
 
       - name: Verify keyboard/Cargo.toml version matches version.json
         shell: pwsh
@@ -109,7 +112,38 @@ jobs:
       - name: Cargo build release (keyboard/)
         run: cargo build --release --manifest-path ${{ env.MANIFEST_PATH }} --target ${{ env.TARGET }}
 
-      - name: Package versioned executable, zip archive, and SHA256
+      - name: Build Windows Setup.exe installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            Write-Host "Installing Inno Setup 6 (free & open source) via Chocolatey..."
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+            else { throw "Inno Setup compiler (ISCC.exe) not found after installation." }
+          }
+
+          $outDir = "dist-release"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $exeSrc = (Resolve-Path "$env:APP_DIR/target/$env:TARGET/release/$env:BINARY_NAME").Path
+          $issPath = (Resolve-Path "$env:APP_DIR/installer/bornoboard.iss").Path
+          $outAbs = (Resolve-Path $outDir).Path
+
+          & $iscc "/DAppVersion=${{ steps.meta.outputs.version }}" "/DSourceExe=$exeSrc" "/O$outAbs" $issPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup failed with exit code $LASTEXITCODE"
+          }
+
+          $setupDst = "$outDir/${{ steps.meta.outputs.setup_name }}"
+          if (-not (Test-Path $setupDst)) {
+            throw "Installer not found at expected path: $setupDst"
+          }
+          Write-Host "Created Windows installer: $setupDst"
+
+      - name: Package versioned executable, Setup.exe, zip archive, and SHA256
         shell: pwsh
         run: |
           $outDir = "dist-release"
@@ -121,6 +155,7 @@ jobs:
           }
 
           $exeDst = "$outDir/${{ steps.meta.outputs.exe_name }}"
+          $setupDst = "$outDir/${{ steps.meta.outputs.setup_name }}"
           $zipDst = "$outDir/${{ steps.meta.outputs.zip_name }}"
           $sumDst = "$outDir/SHA256SUMS.txt"
 
@@ -133,8 +168,10 @@ jobs:
           Compress-Archive -Path $bundle -DestinationPath $zipDst -Force
 
           $exeHash = (Get-FileHash $exeDst -Algorithm SHA256).Hash.ToLower()
+          $setupHash = (Get-FileHash $setupDst -Algorithm SHA256).Hash.ToLower()
           $zipHash = (Get-FileHash $zipDst -Algorithm SHA256).Hash.ToLower()
           @(
+            "$setupHash  ${{ steps.meta.outputs.setup_name }}"
             "$exeHash  ${{ steps.meta.outputs.exe_name }}"
             "$zipHash  ${{ steps.meta.outputs.zip_name }}"
           ) | Set-Content -Path $sumDst -Encoding UTF8
@@ -161,6 +198,7 @@ jobs:
           draft: false
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           files: |
+            dist-release/${{ steps.meta.outputs.setup_name }}
             dist-release/${{ steps.meta.outputs.exe_name }}
             dist-release/${{ steps.meta.outputs.zip_name }}
             dist-release/SHA256SUMS.txt

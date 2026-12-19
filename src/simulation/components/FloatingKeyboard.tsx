@@ -14,9 +14,16 @@ import {
   type KeyboardSizeId,
   type KeyboardThemeId,
 } from "../registry/themeRegistry";
-import { getBanglaSuggestions, transliterateBangla } from "../registry/banglaEngine";
+import {
+  getBanglaSuggestions,
+  loadRecentWords,
+  recordRecentWord,
+  saveRecentWords,
+  transliterateBangla,
+  type RecentWordEntry,
+} from "../registry/banglaEngine";
 import { playKeyTap } from "../registry/soundFeedback";
-import { KeyCap } from "./KeyCap";
+import { KeyCap, type ShiftMode } from "./KeyCap";
 import { KeyboardToolbar } from "./KeyboardToolbar";
 import { SuggestionStrip } from "./SuggestionStrip";
 import { EmojiPanel } from "./EmojiPanel";
@@ -68,8 +75,11 @@ export function FloatingKeyboard({
   onHide,
   onLastEvent,
 }: FloatingKeyboardProps) {
-  const [shifted, setShifted] = useState(false);
+  const [shiftMode, setShiftMode] = useState<ShiftMode>("off");
+  const [previousLayout, setPreviousLayout] = useState<LayoutId>("bn-phonetic");
   const [composingRaw, setComposingRaw] = useState("");
+  const [plainWord, setPlainWord] = useState("");
+  const [recentWords, setRecentWords] = useState<RecentWordEntry[]>(() => loadRecentWords());
   const [showOptions, setShowOptions] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
     null
@@ -79,9 +89,20 @@ export function FloatingKeyboard({
   const theme = getKeyboardTheme(themeId);
   const sizeSpec = getSizeTier(size);
   const composingBangla = useMemo(() => transliterateBangla(composingRaw), [composingRaw]);
-  const suggestions = useMemo(() => getBanglaSuggestions(composingRaw), [composingRaw]);
+  const suggestions = useMemo(
+    () => getBanglaSuggestions(composingRaw, recentWords),
+    [composingRaw, recentWords]
+  );
 
   if (!visible) return null;
+
+  const rememberWord = (word: string) => {
+    setRecentWords((prev) => {
+      const next = recordRecentWord(prev, word);
+      if (next !== prev) saveRecentWords(next);
+      return next;
+    });
+  };
 
   const commitPending = (): string => {
     if (!composingRaw) return "";
@@ -132,30 +153,57 @@ export function FloatingKeyboard({
 
     switch (spec.kind) {
       case "shift":
-        setShifted((prev) => !prev);
+        setShiftMode((prev) => {
+          const next: ShiftMode = prev === "off" ? "once" : prev === "once" ? "lock" : "off";
+          onLastEvent(
+            next === "off"
+              ? "Lowercase"
+              : next === "once"
+                ? "Capitalize (1 key)"
+                : "Caps Lock ON"
+          );
+          return next;
+        });
         return;
       case "symbols":
         if (layout === "bn-symbols") {
-          onLayoutChange("bn-phonetic");
+          onLayoutChange(previousLayout);
         } else {
           const pending = commitPending();
           if (pending) onInsertText(pending);
+          if (layout !== "emoji") {
+            setPreviousLayout(layout);
+          }
           onLayoutChange("bn-symbols");
         }
+        setShiftMode("off");
         return;
       case "emoji": {
         const pending = commitPending();
         if (pending) onInsertText(pending);
-        onLayoutChange(layout === "emoji" ? "bn-phonetic" : "emoji");
+        if (layout === "emoji") {
+          onLayoutChange(previousLayout);
+        } else {
+          if (layout !== "bn-symbols") {
+            setPreviousLayout(layout);
+          }
+          onLayoutChange("emoji");
+        }
+        setShiftMode("off");
         return;
       }
       case "lang": {
         const pending = commitPending();
         if (pending) onInsertText(pending);
-        if (layout === "bn-phonetic") onLayoutChange("bn-fixed");
-        else if (layout === "bn-fixed") onLayoutChange("en-qwerty");
-        else onLayoutChange("bn-phonetic");
-        setShifted(false);
+        const nextLayout: LayoutId =
+          layout === "bn-phonetic"
+            ? "bn-fixed"
+            : layout === "bn-fixed"
+              ? "en-qwerty"
+              : "bn-phonetic";
+        setPreviousLayout(nextLayout);
+        onLayoutChange(nextLayout);
+        setShiftMode("off");
         return;
       }
       case "backspace":
@@ -163,18 +211,29 @@ export function FloatingKeyboard({
           setComposingRaw((prev) => prev.slice(0, -1));
           onLastEvent("Buffer pop");
         } else {
+          setPlainWord((prev) => prev.slice(0, -1));
           onBackspace();
           onLastEvent("VK_BACK");
         }
         return;
       case "space": {
         const pending = commitPending();
+        if (pending) rememberWord(pending);
+        else if (plainWord) {
+          rememberWord(plainWord);
+          setPlainWord("");
+        }
         onInsertText(pending ? `${pending} ` : " ");
         onLastEvent(pending ? `Commit "${pending}"` : "VK_SPACE");
         return;
       }
       case "enter": {
         const pending = commitPending();
+        if (pending) rememberWord(pending);
+        else if (plainWord) {
+          rememberWord(plainWord);
+          setPlainWord("");
+        }
         onInsertText(pending ? `${pending}\n` : "\n");
         onLastEvent("VK_RETURN");
         return;
@@ -182,15 +241,23 @@ export function FloatingKeyboard({
       case "char": {
         const isAsciiAlpha = /^[a-zA-Z]$/.test(value);
         if (layout === "bn-phonetic" && isAsciiAlpha) {
+          if (plainWord) setPlainWord("");
           setComposingRaw((prev) => prev + value);
           onLastEvent(`Phonetic "${value}"`);
         } else {
           const pending = commitPending();
+          if (pending) rememberWord(pending);
+          if (/^[\p{L}\p{N}\u0980-\u09FF]+$/u.test(value)) {
+            setPlainWord((prev) => prev + value);
+          } else if (plainWord) {
+            rememberWord(plainWord);
+            setPlainWord("");
+          }
           const out = pending + value;
           onInsertText(out);
           onLastEvent(`Unicode "${out}"`);
         }
-        if (shifted) setShifted(false);
+        if (shiftMode === "once") setShiftMode("off");
         return;
       }
     }
@@ -199,12 +266,49 @@ export function FloatingKeyboard({
   const handleSuggestionPick = (word: string) => {
     playKeyTap(soundOn, false);
     setComposingRaw("");
+    setPlainWord("");
+    rememberWord(word);
     onInsertText(`${word} `);
     onLastEvent(`Pick "${word}"`);
   };
 
   const currentLayoutSpec =
     layout === "emoji" ? KEYBOARD_LAYOUTS["bn-phonetic"] : KEYBOARD_LAYOUTS[layout];
+
+  const resolvedRows = useMemo(() => {
+    if (layout !== "bn-symbols") return currentLayoutSpec.rows;
+    const isEn = previousLayout === "en-qwerty";
+    const returnLabel =
+      previousLayout === "bn-phonetic"
+        ? "অভ্র"
+        : previousLayout === "bn-fixed"
+          ? "কখ"
+          : "ABC";
+    const enDigits = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+    const bnDigits = ["১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০"];
+    return currentLayoutSpec.rows.map((row, rowIndex) => {
+      if (rowIndex === 0 && isEn) {
+        return enDigits.map((d, idx) => ({
+          id: `sym-en-${d}`,
+          label: d,
+          hint: bnDigits[idx],
+          alts: [d, bnDigits[idx]],
+          kind: "char" as const,
+          weight: 1,
+        }));
+      }
+      if (rowIndex === 3) {
+        return row.map((spec) => {
+          if (spec.kind === "symbols") return { ...spec, label: returnLabel };
+          if (spec.label === "।" && isEn) {
+            return { ...spec, id: "sym-en-dot", label: ".", hint: ",", alts: [",", "…", "—"] };
+          }
+          return spec;
+        });
+      }
+      return row;
+    });
+  }, [currentLayoutSpec.rows, layout, previousLayout]);
 
   const shellStyle: React.CSSProperties = {
     ...themeToCssVars(theme),
@@ -242,11 +346,11 @@ export function FloatingKeyboard({
 
       {showOptions && (
         <div
-          className="mx-2 mb-2 flex flex-wrap items-center justify-between gap-3 border p-2.5 text-xs"
+          className="mx-1.5 mb-1.5 flex flex-col gap-1.5 border p-1.5 text-xs"
           style={{
             borderColor: "var(--kb-border)",
             borderRadius: "var(--kb-radius-lg)",
-            background: "color-mix(in srgb, var(--kb-key) 70%, transparent)",
+            background: "color-mix(in srgb, var(--kb-key) 76%, transparent)",
             color: "var(--kb-ink)",
           }}
         >
@@ -256,7 +360,7 @@ export function FloatingKeyboard({
                 key={t.id}
                 type="button"
                 onClick={() => onThemeChange(t.id)}
-                className={`cursor-pointer rounded-md px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
+                className={`flex-1 cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
                   themeId === t.id ? "ring-1 ring-[var(--kb-accent)]" : "opacity-75 hover:opacity-100"
                 }`}
                 style={{
@@ -268,37 +372,45 @@ export function FloatingKeyboard({
             ))}
           </div>
 
-          <div className="flex items-center gap-1">
-            {SIZE_TIERS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => onSizeChange(s.id)}
-                className={`cursor-pointer rounded-md px-2 py-1 font-medium whitespace-nowrap ${
-                  size === s.id ? "ring-1 ring-[var(--kb-accent)]" : "opacity-75 hover:opacity-100"
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {SIZE_TIERS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => onSizeChange(s.id)}
+                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
+                    size === s.id ? "ring-1 ring-[var(--kb-accent)]" : "opacity-75 hover:opacity-100"
+                  }`}
+                  style={{
+                    background: size === s.id ? "var(--kb-modifier)" : "transparent",
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
 
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <span style={{ color: "var(--kb-muted)" }}>Opacity</span>
-            {OPACITY_STEPS.map((step) => (
-              <button
-                key={step.label}
-                type="button"
-                onClick={() => onOpacityChange(step.value)}
-                className={`cursor-pointer rounded px-1.5 py-0.5 font-mono-code text-[11px] ${
-                  Math.abs(opacity - step.value) < 0.03
-                    ? "ring-1 ring-[var(--kb-accent)]"
-                    : "opacity-75 hover:opacity-100"
-                }`}
-              >
-                {step.label}
-              </button>
-            ))}
+            <div className="flex items-center gap-0.5 whitespace-nowrap">
+              {OPACITY_STEPS.map((step) => (
+                <button
+                  key={step.label}
+                  type="button"
+                  onClick={() => onOpacityChange(step.value)}
+                  className={`cursor-pointer rounded px-1.5 py-0.5 font-mono-code text-[10px] ${
+                    Math.abs(opacity - step.value) < 0.03
+                      ? "ring-1 ring-[var(--kb-accent)]"
+                      : "opacity-75 hover:opacity-100"
+                  }`}
+                  style={{
+                    background:
+                      Math.abs(opacity - step.value) < 0.03 ? "var(--kb-modifier)" : "transparent",
+                  }}
+                >
+                  {step.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -308,13 +420,7 @@ export function FloatingKeyboard({
           composingRaw={composingRaw}
           composingBangla={composingBangla}
           suggestions={suggestions}
-          activeLayout={layout}
           onPickSuggestion={handleSuggestionPick}
-          onSwitchLayout={(next) => {
-            const pending = commitPending();
-            if (pending) onInsertText(pending);
-            onLayoutChange(next);
-          }}
         />
       )}
 
@@ -325,11 +431,11 @@ export function FloatingKeyboard({
             onInsertText(val);
             onLastEvent(`Emoji "${val}"`);
           }}
-          onBack={() => onLayoutChange("bn-phonetic")}
+          onBack={() => onLayoutChange(previousLayout)}
         />
       ) : (
         <div className="mt-1 flex flex-col gap-1.5 px-1 pb-1">
-          {currentLayoutSpec.rows.map((row, rowIndex) => (
+          {resolvedRows.map((row, rowIndex) => (
             <div
               key={`${layout}-${rowIndex}`}
               className={`flex items-center gap-1.5 ${rowIndex === 1 ? "px-3.5" : ""}`}
@@ -338,7 +444,7 @@ export function FloatingKeyboard({
                 <KeyCap
                   key={`${layout}-${spec.id}`}
                   spec={spec}
-                  shifted={shifted}
+                  shiftMode={shiftMode}
                   heightPx={sizeSpec.keyHeight}
                   onTrigger={handleKeyTrigger}
                 />

@@ -19,9 +19,9 @@ export component KeyButton inherits Rectangle {
     horizontal-stretch: 1;
     border-radius: BornoTheme.radius-key;
     background: touch.pressed || touch.has-hover
-        ? (is-accent ? BornoTheme.accent.darker(0.08) : BornoTheme.key-pressed-bg)
-        : (is-accent ? BornoTheme.accent : is-modifier ? BornoTheme.modifier-bg : BornoTheme.key-bg);
-    border-width: is-active ? 2px : 1px;
+        ? (is-accent ? BornoTheme.accent.darker(0.08) : is-active ? BornoTheme.accent.transparentize(0.76) : BornoTheme.key-pressed-bg)
+        : (is-accent ? BornoTheme.accent : is-active ? BornoTheme.accent.transparentize(0.84) : is-modifier ? BornoTheme.modifier-bg : BornoTheme.key-bg);
+    border-width: is-active ? 1.5px : 1px;
     border-color: is-active ? BornoTheme.accent : (is-accent ? transparent : BornoTheme.border);
     drop-shadow-offset-y: touch.pressed ? 0px : 1px;
     drop-shadow-blur: 1px;
@@ -42,7 +42,7 @@ export component KeyButton inherits Rectangle {
     if icon != "" : IconGlyph {
         name: root.icon;
         icon-size: is-accent ? BornoTheme.icon-lg : BornoTheme.icon-md;
-        icon-color: is-accent ? BornoTheme.accent-ink : BornoTheme.ink;
+        icon-color: is-accent ? BornoTheme.accent-ink : is-active ? BornoTheme.accent : BornoTheme.ink;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
     }

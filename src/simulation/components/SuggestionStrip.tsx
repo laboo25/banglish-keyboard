@@ -1,36 +1,17 @@
-import type { LayoutId } from "../registry/layoutRegistry";
-
 interface SuggestionStripProps {
   composingRaw: string;
   composingBangla: string;
   suggestions: string[];
-  activeLayout: LayoutId;
   onPickSuggestion: (word: string) => void;
-  onSwitchLayout: (next: LayoutId) => void;
 }
 
-/** Gboard-style candidate bar with composing preview and one-tap layout cycle. */
+/** Gboard-style candidate bar with composing preview. */
 export function SuggestionStrip({
   composingRaw,
   composingBangla,
   suggestions,
-  activeLayout,
   onPickSuggestion,
-  onSwitchLayout,
 }: SuggestionStripProps) {
-  const modeButtonLabel =
-    activeLayout === "bn-phonetic"
-      ? "কখ"
-      : activeLayout === "bn-fixed"
-        ? "EN"
-        : "অভ্র";
-
-  const handleCycle = () => {
-    if (activeLayout === "bn-phonetic") onSwitchLayout("bn-fixed");
-    else if (activeLayout === "bn-fixed") onSwitchLayout("en-qwerty");
-    else onSwitchLayout("bn-phonetic");
-  };
-
   return (
     <div className="flex h-10 items-center gap-1.5 px-2.5">
       {composingBangla && (
@@ -62,15 +43,6 @@ export function SuggestionStrip({
           </button>
         ))}
       </div>
-
-      <button
-        type="button"
-        onClick={handleCycle}
-        className="kb-key-cap kb-key-modifier flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-lg px-3 font-bn text-[12px] font-semibold whitespace-nowrap"
-        title="Switch between Phonetic Bangla, Fixed Bangla, and English"
-      >
-        {modeButtonLabel}
-      </button>
     </div>
   );
 }

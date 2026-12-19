@@ -108,6 +108,24 @@ export component IconGlyph inherits Rectangle {
         commands: "M12 4l-7 7h4v8h6v-8h4z";
     }
 
+    if name == "shift-filled" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.icon-color;
+        commands: "M12 3.5L4.5 11H9v7.5h6V11h4.5z";
+    }
+
+    if name == "capslock" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fill: root.icon-color;
+        commands: "M12 2.5L4.5 10H9v5.5h6V10h4.5zM6.5 18.5h11v2.5h-11z";
+    }
+
     if name == "backspace" : Path {
         width: parent.width;
         height: parent.height;

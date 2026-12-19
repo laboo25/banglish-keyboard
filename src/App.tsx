@@ -4,35 +4,54 @@ import { FloatingKeyboard, type KeyboardSize } from "./simulation/components/Flo
 import { TargetEditorWindow } from "./simulation/components/TargetEditorWindow";
 import { SourceInspector } from "./simulation/components/SourceInspector";
 import { KEYBOARD_LAYOUTS, type LayoutId } from "./simulation/registry/layoutRegistry";
-import {
-  DEFAULT_OPACITY,
-  DEFAULT_SIZE_ID,
-  DEFAULT_THEME_ID,
-  type KeyboardThemeId,
-} from "./simulation/registry/themeRegistry";
+import { loadSimulatorState, saveSimulatorState } from "./simulation/registry/stateStore";
+import type { KeyboardThemeId } from "./simulation/registry/themeRegistry";
 import { APP_VERSION } from "./simulation/registry/version";
 
 const DESKTOP_WALLPAPER = "/src/assets/images/windows_desktop_backdrop_1797686322618.jpg";
 
 export default function App() {
   const desktopRef = useRef<HTMLDivElement | null>(null);
-  const [darkDesktop, setDarkDesktop] = useState(false);
+  const initialState = useRef(loadSimulatorState()).current;
+  const [darkDesktop, setDarkDesktop] = useState(initialState.darkDesktop);
 
   const [typedText, setTypedText] = useState(
     "আমি বাংলায় লিখছি। বর্ণবোর্ড Windows-এ টাচ ও মাউস দিয়ে ব্যবহার করা যায়।"
   );
   const [kbVisible, setKbVisible] = useState(true);
-  const [layout, setLayout] = useState<LayoutId>("bn-phonetic");
-  const [themeId, setThemeId] = useState<KeyboardThemeId>(DEFAULT_THEME_ID);
-  const [size, setSize] = useState<KeyboardSize>(DEFAULT_SIZE_ID);
-  const [opacity, setOpacity] = useState(DEFAULT_OPACITY);
-  const [soundOn, setSoundOn] = useState(true);
-  const [docked, setDocked] = useState(true);
-  const [pos, setPos] = useState({ x: 180, y: 260 });
+  const [layout, setLayout] = useState<LayoutId>(initialState.layout);
+  const [savedLayout, setSavedLayout] = useState<"bn-phonetic" | "bn-fixed" | "en-qwerty">(
+    initialState.layout
+  );
+  const [themeId, setThemeId] = useState<KeyboardThemeId>(initialState.themeId);
+  const [size, setSize] = useState<KeyboardSize>(initialState.size);
+  const [opacity, setOpacity] = useState(initialState.opacity);
+  const [soundOn, setSoundOn] = useState(initialState.soundOn);
+  const [docked, setDocked] = useState(initialState.docked);
+  const [pos, setPos] = useState(initialState.pos);
   const [lastEvent, setLastEvent] = useState("Ready");
 
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<"source" | "docs" | "release">("source");
+
+  useEffect(() => {
+    if (layout === "bn-phonetic" || layout === "bn-fixed" || layout === "en-qwerty") {
+      setSavedLayout(layout);
+    }
+  }, [layout]);
+
+  useEffect(() => {
+    saveSimulatorState({
+      themeId,
+      size,
+      opacity,
+      soundOn,
+      layout: savedLayout,
+      docked,
+      pos,
+      darkDesktop,
+    });
+  }, [themeId, size, opacity, soundOn, savedLayout, docked, pos, darkDesktop]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkDesktop);

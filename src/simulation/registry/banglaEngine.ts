@@ -218,13 +218,94 @@ export function transliterateBangla(input: string): string {
   return out;
 }
 
-export function getBanglaSuggestions(buffer: string): string[] {
-  if (!buffer) {
-    return ["আমি", "বাংলা", "ধন্যবাদ", "ভালো", "কেমন"];
+export interface RecentWordEntry {
+  word: string;
+  count: number;
+  lastUsed: number;
+}
+
+const MAX_RECENT_WORDS = 64;
+const RECENT_STORAGE_KEY = "bornoboard_recent_words_v1";
+
+export function loadRecentWords(): RecentWordEntry[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is RecentWordEntry =>
+        typeof item?.word === "string" &&
+        typeof item?.count === "number" &&
+        typeof item?.lastUsed === "number"
+    );
+  } catch {
+    return [];
   }
+}
+
+export function saveRecentWords(entries: RecentWordEntry[]): void {
+  try {
+    window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota or sandbox restrictions
+  }
+}
+
+export function recordRecentWord(
+  entries: RecentWordEntry[],
+  rawWord: string
+): RecentWordEntry[] {
+  const cleaned = rawWord
+    .trim()
+    .replace(/^[^\p{L}\p{N}\u0980-\u09FF]+|[^\p{L}\p{N}\u0980-\u09FF]+$/gu, "");
+  if ([...cleaned].length < 2) return entries;
+
+  const now = Date.now();
+  const existing = entries.find((e) => e.word === cleaned);
+  let next: RecentWordEntry[];
+  if (existing) {
+    next = entries.map((e) =>
+      e.word === cleaned ? { ...e, count: e.count + 1, lastUsed: now } : e
+    );
+  } else {
+    next = [...entries, { word: cleaned, count: 1, lastUsed: now }];
+    if (next.length > MAX_RECENT_WORDS) {
+      next.sort((a, b) => a.count - b.count || a.lastUsed - b.lastUsed);
+      next = next.slice(1);
+    }
+  }
+  return next;
+}
+
+function rankRecentWords(entries: RecentWordEntry[]): RecentWordEntry[] {
+  return [...entries].sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed);
+}
+
+/**
+ * Returns live phonetic + matching recent/dictionary candidates while typing.
+ * When idle (empty buffer), returns only the user's recent most-used words
+ * (empty on first launch — zero hardcoded defaults).
+ */
+export function getBanglaSuggestions(
+  buffer: string,
+  recentWords: RecentWordEntry[] = []
+): string[] {
+  const rankedRecent = rankRecentWords(recentWords);
+  if (!buffer) {
+    return rankedRecent.slice(0, 5).map((r) => r.word);
+  }
+
   const lower = buffer.toLowerCase();
   const primary = transliterateBangla(buffer);
   const results = [primary];
+
+  for (const entry of rankedRecent) {
+    if (entry.word.startsWith(primary) && !results.includes(entry.word)) {
+      results.push(entry.word);
+      if (results.length >= 5) return results;
+    }
+  }
 
   for (const [latin, bn] of BANGLA_DICTIONARY) {
     if (latin.startsWith(lower) && !results.includes(bn)) {

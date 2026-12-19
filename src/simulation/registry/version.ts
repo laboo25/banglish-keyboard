@@ -7,6 +7,7 @@ export interface AppVersionMeta {
   channel: string;
   phase: string;
   artifactPrefix: string;
+  releaseSetup: string;
   releaseArtifact: string;
   releaseArchive: string;
 }

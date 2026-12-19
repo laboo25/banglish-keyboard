@@ -109,17 +109,28 @@ pub fn apply_theme_tokens(app: &MainWindow, theme: &ThemeToken) {
     ui.set_window_shadow(to_color(&theme.window_shadow));
 }
 
+pub fn window_height_for(reg: &ThemeRegistry, key_height: f32, options_open: bool) -> f32 {
+    let t = &reg.tokens;
+    let rows_h = 4.0 * key_height + 3.0 * t.key_gap + 2.0;
+    let base = t.toolbar_height + t.suggestion_height + rows_h + (t.space_sm * 2.0) + (t.space_xs * 2.0) + 4.0;
+    if options_open {
+        base + t.options_height + t.space_xs
+    } else {
+        base
+    }
+}
+
 pub fn apply_size_tier(app: &MainWindow, reg: &ThemeRegistry, tier_id: &str) {
     let Some(size) = reg.find_size(tier_id) else { return };
     let ui = app.global::<BornoTheme>();
+    let base_h = window_height_for(reg, size.key_height, false);
+    let opts_h = window_height_for(reg, size.key_height, true);
     ui.set_size_tier(SharedString::from(size.id.as_str()));
     ui.set_window_width(size.width);
     ui.set_key_height(size.key_height);
+    ui.set_window_height_base(base_h);
+    ui.set_window_height_options(opts_h);
 
-    let height = if app.get_options_open() {
-        reg.tokens.window_height_with_options
-    } else {
-        reg.tokens.window_height_base
-    };
+    let height = if app.get_options_open() { opts_h } else { base_h };
     app.window().set_size(slint::LogicalSize::new(size.width, height));
 }

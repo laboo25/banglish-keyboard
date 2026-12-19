@@ -1,9 +1,24 @@
+use serde::{Deserialize, Serialize};
+
+/// Entry tracking how often and how recently a user typed or picked a word.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentWord {
+    pub word: String,
+    pub count: u32,
+    pub last_seq: u64,
+}
+
+const MAX_RECENT_WORDS: usize = 64;
+
 /// Open-source Avro / OpenBangla Phonetic inspired Bangla transliteration engine.
 /// Mirrors `src/simulation/registry/banglaEngine.ts` 1:1.
 /// Reference spec: OmicronLab Avro Phonetic / OpenBangla Keyboard (MIT / MPL-2.0 open source).
 pub struct BanglaEngine {
     buffer: String,
     dictionary: Vec<(&'static str, &'static str)>,
+    recent: Vec<RecentWord>,
+    seq: u64,
 }
 
 impl BanglaEngine {
@@ -27,6 +42,8 @@ impl BanglaEngine {
                 ("sundor", "সুন্দর"), ("shohoz", "সহজ"), ("bishwo", "বিশ্ব"),
                 ("borno", "বর্ণ"), ("gram", "গ্রাম"), ("sotyo", "সত্য"),
             ],
+            recent: Vec::new(),
+            seq: 0,
         }
     }
 
@@ -53,21 +70,83 @@ impl BanglaEngine {
     pub fn commit(&mut self) -> String {
         let out = self.preview();
         self.buffer.clear();
+        self.record_word(&out);
         out
     }
 
+    pub fn restore_recent(&mut self, mut entries: Vec<RecentWord>) {
+        if entries.len() > MAX_RECENT_WORDS {
+            entries.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| b.last_seq.cmp(&a.last_seq)));
+            entries.truncate(MAX_RECENT_WORDS);
+        }
+        self.seq = entries.iter().map(|r| r.last_seq).max().unwrap_or(0);
+        self.recent = entries;
+    }
+
+    pub fn export_recent(&self) -> Vec<RecentWord> {
+        self.recent.clone()
+    }
+
+    /// Record a committed or picked word for recent most-used ranking.
+    pub fn record_word(&mut self, raw: &str) {
+        let word = raw.trim().trim_matches(|c: char| !c.is_alphanumeric() && !('\u{0980}'..='\u{09FF}').contains(&c));
+        if word.chars().count() < 2 {
+            return;
+        }
+        self.seq += 1;
+        if let Some(entry) = self.recent.iter_mut().find(|r| r.word == word) {
+            entry.count += 1;
+            entry.last_seq = self.seq;
+        } else {
+            self.recent.push(RecentWord {
+                word: word.to_string(),
+                count: 1,
+                last_seq: self.seq,
+            });
+            if self.recent.len() > MAX_RECENT_WORDS {
+                if let Some((idx, _)) = self
+                    .recent
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, r)| (r.count, r.last_seq))
+                {
+                    self.recent.remove(idx);
+                }
+            }
+        }
+    }
+
+    fn recent_ranked(&self) -> Vec<&RecentWord> {
+        let mut ranked: Vec<&RecentWord> = self.recent.iter().collect();
+        ranked.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| b.last_seq.cmp(&a.last_seq)));
+        ranked
+    }
+
+    /// Return recent most-used words when idle (empty before any word is used),
+    /// or live transliteration + matching recent/dictionary candidates while typing.
     pub fn suggestions(&self) -> Vec<String> {
         if self.buffer.is_empty() {
-            return vec![
-                "আমি".into(),
-                "বাংলা".into(),
-                "ধন্যবাদ".into(),
-                "ভালো".into(),
-                "কেমন".into(),
-            ];
+            return self
+                .recent_ranked()
+                .into_iter()
+                .take(5)
+                .map(|r| r.word.clone())
+                .collect();
         }
         let lower = self.buffer.to_lowercase();
-        let mut results = vec![self.preview()];
+        let primary = self.preview();
+        let mut results = vec![primary.clone()];
+
+        // Prioritize recent most-used words matching the current transliterated prefix
+        for entry in self.recent_ranked() {
+            if entry.word.starts_with(&primary) && !results.iter().any(|r| r == &entry.word) {
+                results.push(entry.word.clone());
+                if results.len() >= 5 {
+                    return results;
+                }
+            }
+        }
+
         for (latin, bn) in &self.dictionary {
             if latin.starts_with(&lower) && !results.iter().any(|r| r == bn) {
                 results.push((*bn).to_string());
@@ -242,7 +321,29 @@ fn match_token(rem: &str, prev: TokenKind) -> Option<(usize, &'static str, Token
 
 #[cfg(test)]
 mod tests {
-    use super::transliterate;
+    use super::{transliterate, BanglaEngine};
+
+    #[test]
+    fn tracks_recent_most_used_words() {
+        let mut engine = BanglaEngine::new();
+        assert!(engine.suggestions().is_empty());
+
+        engine.push_latin("am");
+        assert!(!engine.suggestions().is_empty());
+        assert_eq!(engine.suggestions()[0], "আম");
+        engine.clear();
+
+        engine.record_word("!");
+        assert!(engine.suggestions().is_empty());
+
+        engine.record_word("ধন্যবাদ");
+        engine.record_word("বাংলা");
+        engine.record_word("ধন্যবাদ");
+        engine.record_word("Hello");
+
+        let top = engine.suggestions();
+        assert_eq!(top, vec!["ধন্যবাদ", "Hello", "বাংলা"]);
+    }
 
     #[test]
     fn converts_basic_and_conjunct_bangla() {

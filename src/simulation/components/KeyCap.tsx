@@ -1,15 +1,17 @@
 import { useRef, useState } from "react";
 import type { KeySpec } from "../registry/layoutRegistry";
 
+export type ShiftMode = "off" | "once" | "lock";
+
 interface KeyCapProps {
   spec: KeySpec;
-  shifted: boolean;
+  shiftMode: ShiftMode;
   heightPx: number;
   onTrigger: (spec: KeySpec, value: string) => void;
 }
 
-/** Reusable Gboard-style key cap with press bubble preview and long-press alternates. */
-export function KeyCap({ spec, shifted, heightPx, onTrigger }: KeyCapProps) {
+/** Reusable Gboard-style key cap with press bubble preview, 3-state shift/caps lock, and long-press alternates. */
+export function KeyCap({ spec, shiftMode, heightPx, onTrigger }: KeyCapProps) {
   const [pressed, setPressed] = useState(false);
   const [showPopup, setShowPopup] = useState(false);
   const [showAlts, setShowAlts] = useState(false);
@@ -18,9 +20,15 @@ export function KeyCap({ spec, shifted, heightPx, onTrigger }: KeyCapProps) {
   const longPressedRef = useRef(false);
 
   const isChar = spec.kind === "char";
-  const isAccent = spec.kind === "enter";
+  const isShift = spec.kind === "shift";
+  const isShiftOnce = isShift && shiftMode === "once";
+  const isCapsLock = isShift && shiftMode === "lock";
+  const isShifted = shiftMode !== "off";
+  const isAccent = spec.kind === "enter" || isCapsLock;
   const isModifier = !isChar && !isAccent && spec.kind !== "space";
-  const displayLabel = isChar && shifted && spec.shiftLabel ? spec.shiftLabel : spec.label;
+  const displayLabel = isChar && isShifted
+    ? (spec.shiftLabel ?? (/^[a-z]$/.test(spec.label) ? spec.label.toUpperCase() : spec.label))
+    : spec.label;
 
   const clearTimers = () => {
     if (holdTimerRef.current !== null) {
@@ -133,11 +141,41 @@ export function KeyCap({ spec, shifted, heightPx, onTrigger }: KeyCapProps) {
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerLeave}
         onPointerLeave={handlePointerLeave}
-        style={{ height: `${heightPx}px` }}
-        className={`${baseClass} relative flex w-full cursor-pointer items-center justify-center px-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--kb-accent)] ${
-          spec.kind === "shift" && shifted ? "ring-2 ring-[var(--kb-accent)]" : ""
-        }`}
-        aria-label={spec.kind === "space" ? "Space bar" : spec.kind === "backspace" ? "Backspace" : displayLabel}
+        style={{
+          height: `${heightPx}px`,
+          ...(isShiftOnce
+            ? {
+                background: "color-mix(in srgb, var(--kb-accent) 16%, transparent)",
+                borderColor: "var(--kb-accent)",
+                borderWidth: "1.5px",
+                color: "var(--kb-accent)",
+              }
+            : undefined),
+        }}
+        className={`${baseClass} relative flex w-full cursor-pointer items-center justify-center px-1 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--kb-accent)]`}
+        aria-label={
+          spec.kind === "space"
+            ? "Space bar"
+            : spec.kind === "backspace"
+              ? "Backspace"
+              : isShift
+                ? shiftMode === "off"
+                  ? "Shift (lowercase)"
+                  : shiftMode === "once"
+                    ? "Shift active (capitalize next letter)"
+                    : "Caps Lock active (uppercase lock)"
+                : displayLabel
+        }
+        aria-pressed={isShift ? isShifted : undefined}
+        title={
+          isShift
+            ? shiftMode === "off"
+              ? "Lowercase — tap for Capitalize, tap twice for Caps Lock"
+              : shiftMode === "once"
+                ? "Capitalize next letter — tap again for Caps Lock"
+                : "Caps Lock ON — tap to return to lowercase"
+            : undefined
+        }
       >
         {spec.hint && (
           <span
@@ -147,20 +185,49 @@ export function KeyCap({ spec, shifted, heightPx, onTrigger }: KeyCapProps) {
             {spec.hint}
           </span>
         )}
-        <span
-          className={`whitespace-nowrap leading-none ${
-            spec.kind === "space"
-              ? "font-bn text-[13px] font-medium"
-              : isModifier
-                ? "text-[13px] font-semibold"
-                : isChar
-                  ? "font-bn text-[19px] font-medium"
-                  : "text-[17px] font-semibold"
-          }`}
-          style={spec.kind === "space" ? { color: "var(--kb-muted)" } : undefined}
-        >
-          {displayLabel}
-        </span>
+        {isShift ? (
+          <svg
+            viewBox="0 0 24 24"
+            className="h-[18px] w-[18px]"
+            aria-hidden="true"
+          >
+            {isCapsLock ? (
+              <path
+                fill="currentColor"
+                d="M12 2.5L4.5 10H9v5.5h6V10h4.5zM6.5 18.5h11v2.5h-11z"
+              />
+            ) : isShiftOnce ? (
+              <path
+                fill="currentColor"
+                d="M12 3.5L4.5 11H9v7.5h6V11h4.5z"
+              />
+            ) : (
+              <path
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 4l-7 7h4v8h6v-8h4z"
+              />
+            )}
+          </svg>
+        ) : (
+          <span
+            className={`whitespace-nowrap leading-none ${
+              spec.kind === "space"
+                ? "font-bn text-[13px] font-medium"
+                : isModifier
+                  ? "text-[13px] font-semibold"
+                  : isChar
+                    ? "font-bn text-[19px] font-medium"
+                    : "text-[17px] font-semibold"
+            }`}
+            style={spec.kind === "space" ? { color: "var(--kb-muted)" } : undefined}
+          >
+            {displayLabel}
+          </span>
+        )}
       </button>
     </div>
   );
