@@ -26,9 +26,12 @@ export component MainWindow inherits Window {
     in-out property <bool> options-open: false;
     in-out property <bool> shifted: false;
 
-    callback drag-requested();
-    callback dock-toggled();
-    callback sound-toggled();
+    callback drag-started();
+    callback drag-moved();
+    callback drag-ended();
+    callback dock-toggled(bool);
+    callback sound-toggled(bool);
+    callback options-toggled(bool);
     callback theme-selected(string);
     callback opacity-changed(float);
     callback size-changed(string);
@@ -62,16 +65,24 @@ export component MainWindow inherits Window {
                     : root.active-layout == "bn-symbols" ? "?১২৩"
                     : root.active-layout == "emoji" ? "ইমোজি"
                     : "EN";
-                drag-requested => { root.drag-requested(); }
+                drag-started => {
+                    root.docked = false;
+                    root.drag-started();
+                }
+                drag-moved => { root.drag-moved(); }
+                drag-ended => { root.drag-ended(); }
                 dock-toggled => {
                     root.docked = !root.docked;
-                    root.dock-toggled();
+                    root.dock-toggled(root.docked);
                 }
                 sound-toggled => {
                     root.sound-on = !root.sound-on;
-                    root.sound-toggled();
+                    root.sound-toggled(root.sound-on);
                 }
-                options-toggled => { root.options-open = !root.options-open; }
+                options-toggled => {
+                    root.options-open = !root.options-open;
+                    root.options-toggled(root.options-open);
+                }
                 close-requested => { root.control-pressed("close"); }
             }
 

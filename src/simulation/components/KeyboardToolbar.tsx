@@ -39,31 +39,32 @@ export function KeyboardToolbar({
 
   return (
     <div className="flex h-9 items-center justify-between gap-2 px-2.5 select-none">
-      <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-        <span className="font-bn text-[12px] font-semibold" style={{ color: "var(--kb-ink)" }}>
-          {APP_VERSION.banglaName}
-        </span>
-        <span className="text-[11px] font-mono-code" style={{ color: "var(--kb-muted)" }}>
-          v{APP_VERSION.version}
-        </span>
-        <span className="text-[11px]" aria-hidden="true" style={{ color: "var(--kb-muted)" }}>
-          ·
-        </span>
-        <span className="font-bn text-[11px] truncate" style={{ color: "var(--kb-muted)" }}>
-          {layoutLabel}
-        </span>
-      </div>
-
-      {/* Tactile drag grip — grabs and moves the headless floating window */}
+      {/* Left + Center combined drag zone matching Slint DragHandle */}
       <div
         onPointerDown={onDragStart}
         role="button"
         tabIndex={0}
         aria-label="Drag to move floating keyboard"
         title="Drag to move keyboard anywhere"
-        className="kb-drag-hover flex h-7 flex-1 cursor-grab items-center justify-center rounded-md active:cursor-grabbing"
+        className="kb-drag-hover flex h-7 min-w-0 flex-1 cursor-grab items-center justify-between gap-2 rounded-md px-1 active:cursor-grabbing"
       >
-        <GripHorizontal className="h-4 w-4 opacity-50" style={{ color: "var(--kb-muted)" }} />
+        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+          <span className="font-bn text-[12px] font-semibold" style={{ color: "var(--kb-ink)" }}>
+            {APP_VERSION.banglaName}
+          </span>
+          <span className="text-[11px] font-mono-code" style={{ color: "var(--kb-muted)" }}>
+            v{APP_VERSION.version}
+          </span>
+          <span className="text-[11px]" aria-hidden="true" style={{ color: "var(--kb-muted)" }}>
+            ·
+          </span>
+          <span className="font-bn text-[11px] truncate" style={{ color: "var(--kb-muted)" }}>
+            {layoutLabel}
+          </span>
+        </div>
+
+        <GripHorizontal className="h-4 w-4 shrink-0 opacity-60" style={{ color: "var(--kb-muted)" }} />
+        <span className="hidden w-12 sm:block" aria-hidden="true" />
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5" style={{ color: "var(--kb-ink)" }}>

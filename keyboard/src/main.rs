@@ -16,21 +16,89 @@ fn main() -> Result<(), slint::PlatformError> {
     let app = MainWindow::new()?;
     let registry = Rc::new(RefCell::new(AppRegistry::bootstrap()));
     let bridge = Rc::new(create_platform_bridge());
+    let sound_enabled = Rc::new(RefCell::new(true));
 
     {
         let reg = registry.borrow();
         theme_sync::bootstrap_theme_global(&app, &reg.themes);
-        bridge.configure_floating_window("BornoBoard");
-        bridge.set_window_opacity(reg.themes.default_opacity);
         refresh_suggestions(&app, &reg);
     }
 
     app.set_active_layout(SharedString::from("bn-phonetic"));
 
+    // Show window first so the real Win32 HWND exists before applying styles and docking.
+    app.show()?;
+    {
+        let reg = registry.borrow();
+        bridge.configure_floating_window("BornoBoard");
+        bridge.set_window_opacity(reg.themes.default_opacity);
+        bridge.dock_to_bottom();
+        bridge.remember_foreground_target();
+    }
+
+    // Track the active target Windows app and re-assert NOACTIVATE + drag safety.
+    let guard_timer = slint::Timer::default();
     {
         let bridge = Rc::clone(&bridge);
-        app.on_drag_requested(move || {
-            bridge.begin_window_drag();
+        guard_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(200),
+            move || {
+                bridge.configure_floating_window("BornoBoard");
+                bridge.remember_foreground_target();
+            },
+        );
+    }
+
+    // Capture-safe native dragging (GetCursorPos + SetWindowPos)
+    {
+        let bridge = Rc::clone(&bridge);
+        app.on_drag_started(move || bridge.begin_window_drag());
+    }
+    {
+        let bridge = Rc::clone(&bridge);
+        app.on_drag_moved(move || bridge.update_window_drag());
+    }
+    {
+        let bridge = Rc::clone(&bridge);
+        app.on_drag_ended(move || bridge.end_window_drag());
+    }
+
+    {
+        let bridge = Rc::clone(&bridge);
+        app.on_dock_toggled(move |docked| {
+            if docked {
+                bridge.dock_to_bottom();
+            }
+        });
+    }
+
+    {
+        let sound_enabled = Rc::clone(&sound_enabled);
+        app.on_sound_toggled(move |enabled| {
+            *sound_enabled.borrow_mut() = enabled;
+        });
+    }
+
+    {
+        let registry = Rc::clone(&registry);
+        let app_weak = app.as_weak();
+        app.on_options_toggled(move |open| {
+            let reg = registry.borrow();
+            if let Some(win) = app_weak.upgrade() {
+                let tier_id = win.global::<BornoTheme>().get_size_tier();
+                let width = reg
+                    .themes
+                    .find_size(&tier_id)
+                    .map(|s| s.width)
+                    .unwrap_or(win.global::<BornoTheme>().get_window_width());
+                let height = if open {
+                    reg.themes.tokens.window_height_with_options
+                } else {
+                    reg.themes.tokens.window_height_base
+                };
+                win.window().set_size(slint::LogicalSize::new(width, height));
+            }
         });
     }
 
@@ -162,7 +230,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     win.set_composing_raw(SharedString::from(""));
                 }
                 "close" => {
-                    let _ = win.hide();
+                    let _ = slint::quit_event_loop();
                 }
                 _ => {}
             }

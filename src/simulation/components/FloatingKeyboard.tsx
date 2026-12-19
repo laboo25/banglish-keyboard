@@ -219,6 +219,11 @@ export function FloatingKeyboard({
     <div
       ref={shellRef}
       style={shellStyle}
+      onMouseDown={(e) => {
+        if ((e.target as HTMLElement).tagName !== "INPUT") {
+          e.preventDefault();
+        }
+      }}
       className="kb-surface-shell absolute z-30 p-2 transition-shadow"
       role="region"
       aria-label="Floating Bangla touch keyboard"

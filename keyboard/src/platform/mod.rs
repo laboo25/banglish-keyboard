@@ -6,8 +6,20 @@ pub trait PlatformBridge {
     /// Permanently applies frameless, always-on-top, no-activate flags on Windows.
     fn configure_floating_window(&self, title: &str);
 
-    /// Starts native OS dragging when the user grabs the headless drag handle.
+    /// Tracks the last focused non-keyboard window so typing always lands there.
+    fn remember_foreground_target(&self);
+
+    /// Starts cursor-tracked drag (avoids WM_NCLBUTTONDOWN capture bugs with NOACTIVATE).
     fn begin_window_drag(&self);
+
+    /// Moves the floating window to follow the cursor/touch point while dragging.
+    fn update_window_drag(&self);
+
+    /// Ends cursor-tracked drag.
+    fn end_window_drag(&self);
+
+    /// Docks the floating keyboard centered just above the Windows taskbar.
+    fn dock_to_bottom(&self);
 
     /// Updates window opacity (0.45 ..= 1.0).
     fn set_window_opacity(&self, opacity: f32);
