@@ -1,5 +1,6 @@
-/// Lightweight, zero-dependency Bangla phonetic transliteration & suggestion engine.
-/// Mirrors `src/simulation/registry/banglaEngine.ts` so desktop and simulator match 1:1.
+/// Open-source Avro / OpenBangla Phonetic inspired Bangla transliteration engine.
+/// Mirrors `src/simulation/registry/banglaEngine.ts` 1:1.
+/// Reference spec: OmicronLab Avro Phonetic / OpenBangla Keyboard (MIT / MPL-2.0 open source).
 pub struct BanglaEngine {
     buffer: String,
     dictionary: Vec<(&'static str, &'static str)>,
@@ -10,15 +11,21 @@ impl BanglaEngine {
         Self {
             buffer: String::new(),
             dictionary: vec![
-                ("ami", "আমি"), ("amra", "আমরা"), ("apni", "আপনি"), ("tumi", "তুমি"),
+                ("ami", "আমি"), ("amra", "আমরা"), ("amar", "আমার"),
+                ("apni", "আপনি"), ("apnar", "আপনার"), ("tumi", "তুমি"), ("tomar", "তোমার"),
                 ("bangla", "বাংলা"), ("bangladesh", "বাংলাদেশ"), ("bhasha", "ভাষা"),
-                ("likhi", "লিখি"), ("bhalo", "ভালো"), ("dhonnobad", "ধন্যবাদ"),
-                ("shuvo", "শুভ"), ("shokal", "সকাল"), ("raat", "রাত"),
-                ("kemon", "কেমন"), ("achen", "আছেন"), ("achi", "আছি"),
-                ("kotha", "কথা"), ("boi", "বই"), ("desh", "দেশ"),
+                ("likhi", "লিখি"), ("likhte", "লিখতে"), ("bhalo", "ভালো"),
+                ("dhonnobad", "ধন্যবাদ"), ("shuvo", "শুভ"), ("shokal", "সকাল"),
+                ("raat", "রাত"), ("kemon", "কেমন"), ("achen", "আছেন"), ("achi", "আছি"),
+                ("kotha", "কথা"), ("boi", "বই"), ("desh", "দেশ"), ("sonar", "সোনার"),
                 ("computer", "কম্পিউটার"), ("keyboard", "কীবোর্ড"), ("windows", "উইন্ডোজ"),
                 ("prem", "প্রেম"), ("shanti", "শান্তি"), ("shopno", "স্বপ্ন"),
                 ("manush", "মানুষ"), ("bondhu", "বন্ধু"), ("shomoy", "সময়"),
+                ("shobdo", "শব্দ"), ("kintu", "কিন্তু"), ("nomoskar", "নমস্কার"),
+                ("salam", "সালাম"), ("kobita", "কবিতা"), ("gaan", "গান"),
+                ("jibon", "জীবন"), ("choto", "ছোট"), ("boro", "বড়"),
+                ("sundor", "সুন্দর"), ("shohoz", "সহজ"), ("bishwo", "বিশ্ব"),
+                ("borno", "বর্ণ"), ("gram", "গ্রাম"), ("sotyo", "সত্য"),
             ],
         }
     }
@@ -73,73 +80,192 @@ impl BanglaEngine {
     }
 }
 
-/// Core Avro-inspired phonetic converter supporting digraphs, conjuncts, and kars.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TokenKind {
+    Consonant,
+    Vowel,
+    Other,
+}
+
+/// Core Avro-compatible phonetic converter with:
+/// - Multi-char patterns (`rri`, `kkh`, `ksh`, `chh`, `Sh`, `Th`, `Dh`, `NG`, `Ng`, `ng`)
+/// - Automatic Hasant (`্`) conjunct joining (`kt` -> `ক্ত`, `gr` -> `গ্র`, `ty` -> `ত্য`, `shw` -> `শ্ব`)
+/// - Explicit separator `` ` `` (breaks unwanted conjuncts) and `t`` (`ৎ`), `^^`/`^` (`ঁ`), `:` (`ঃ`)
+/// - Independent vowels vs dependent vowel kars (`a` -> `আ`/`া`, `oi` -> `ঐ`/`ৈ`, `ou` -> `ঔ`/`ৌ`)
+/// - Exact Bangla danda (`।` for `.`) and digits (`০`..=`৯`)
 pub fn transliterate(input: &str) -> String {
-    let chars: Vec<char> = input.chars().collect();
     let mut out = String::new();
     let mut i = 0;
-    let mut after_consonant = false;
+    let mut prev = TokenKind::Other;
+    let mut prev_was_hasant_ready = false;
 
-    while i < chars.len() {
-        let rem: String = chars[i..].iter().collect();
-        if let Some((consumed, glyph, is_cons)) = match_token(&rem, after_consonant) {
+    while i < input.len() {
+        let rem = &input[i..];
+
+        // Explicit backtick separator breaks conjuncts cleanly (Avro convention).
+        if rem.starts_with('`') {
+            prev = TokenKind::Other;
+            prev_was_hasant_ready = false;
+            i += 1;
+            continue;
+        }
+
+        if let Some((consumed, glyph, kind, joins_prev)) = match_token(rem, prev) {
+            if joins_prev && prev_was_hasant_ready {
+                out.push('্');
+            }
             out.push_str(glyph);
-            after_consonant = is_cons;
+            prev = kind;
+            prev_was_hasant_ready = kind == TokenKind::Consonant
+                && !matches!(glyph, "ং" | "ঃ" | "ঁ" | "ৎ" | "ড়" | "ঢ়" | "য়");
             i += consumed;
         } else {
-            out.push(chars[i]);
-            after_consonant = false;
-            i += 1;
+            let ch = rem.chars().next().unwrap();
+            out.push(ch);
+            prev = TokenKind::Other;
+            prev_was_hasant_ready = false;
+            i += ch.len_utf8();
         }
     }
     out
 }
 
-fn match_token(rem: &str, after_cons: bool) -> Option<(usize, &'static str, bool)> {
-    const DIGRAPHS: &[(&str, &str)] = &[
-        ("ksh", "ক্ষ"), ("ng", "ং"), ("kh", "খ"), ("gh", "ঘ"), ("ch", "চ"),
-        ("jh", "ঝ"), ("th", "থ"), ("dh", "ধ"), ("ph", "ফ"), ("bh", "ভ"),
-        ("sh", "শ"), ("Sh", "ষ"), ("Th", "ঠ"), ("Dh", "ঢ"), ("Ch", "ছ"),
-        ("Ng", "ঙ"), ("rr", "ড়"), ("Rh", "ঢ়"), ("oi", "ৈ"), ("ou", "ৌ"),
-        ("OO", "ঊ"), ("II", "ঈ"),
+fn match_token(rem: &str, prev: TokenKind) -> Option<(usize, &'static str, TokenKind, bool)> {
+    let after_cons = prev == TokenKind::Consonant;
+
+    // 1. Ordered longest-match multi-character patterns (Avro specification)
+    const SPECIAL: &[(&str, &str, &str, TokenKind, bool)] = &[
+        // (pattern, after_consonant, standalone, kind, joins_prev_consonant)
+        ("rri", "ৃ", "ঋ", TokenKind::Vowel, false),
+        ("kkh", "ক্ষ", "ক্ষ", TokenKind::Consonant, true),
+        ("ksh", "ক্ষ", "ক্ষ", TokenKind::Consonant, true),
+        ("chh", "ছ", "ছ", TokenKind::Consonant, true),
+        ("t`", "ৎ", "ৎ", TokenKind::Other, false),
+        ("NG", "ঙ", "ঙ", TokenKind::Consonant, true),
+        ("Ng", "ঞ", "ঞ", TokenKind::Consonant, true),
+        ("ng", "ং", "ং", TokenKind::Other, false),
+        ("kh", "খ", "খ", TokenKind::Consonant, true),
+        ("gh", "ঘ", "ঘ", TokenKind::Consonant, true),
+        ("ch", "চ", "চ", TokenKind::Consonant, true),
+        ("Ch", "ছ", "ছ", TokenKind::Consonant, true),
+        ("jh", "ঝ", "ঝ", TokenKind::Consonant, true),
+        ("th", "থ", "থ", TokenKind::Consonant, true),
+        ("Th", "ঠ", "ঠ", TokenKind::Consonant, true),
+        ("dh", "ধ", "ধ", TokenKind::Consonant, true),
+        ("Dh", "ঢ", "ঢ", TokenKind::Consonant, true),
+        ("ph", "ফ", "ফ", TokenKind::Consonant, true),
+        ("bh", "ভ", "ভ", TokenKind::Consonant, true),
+        ("sh", "শ", "শ", TokenKind::Consonant, true),
+        ("Sh", "ষ", "ষ", TokenKind::Consonant, true),
+        ("rr", "ড়", "ড়", TokenKind::Consonant, false),
+        ("Rh", "ঢ়", "ঢ়", TokenKind::Consonant, false),
+        ("oi", "ৈ", "ঐ", TokenKind::Vowel, false),
+        ("OI", "ৈ", "ঐ", TokenKind::Vowel, false),
+        ("ou", "ৌ", "ঔ", TokenKind::Vowel, false),
+        ("OU", "ৌ", "ঔ", TokenKind::Vowel, false),
+        ("OO", "ঊ", "ঊ", TokenKind::Vowel, false),
+        ("II", "ঈ", "ঈ", TokenKind::Vowel, false),
+        ("..", "..", "..", TokenKind::Other, false),
+        (",,", "্", "্", TokenKind::Other, false),
     ];
-    for (pat, bn) in DIGRAPHS {
+
+    for &(pat, dep, indep, kind, joins) in SPECIAL {
         if rem.starts_with(pat) {
-            let is_v = matches!(*pat, "oi" | "ou" | "OO" | "II");
-            if is_v && !after_cons {
-                let indep = match *pat {
-                    "oi" => "ঐ", "ou" => "ঔ", "OO" => "ঊ", _ => "ঈ",
-                };
-                return Some((pat.len(), indep, false));
-            }
-            return Some((pat.len(), bn, !is_v));
+            let glyph = if after_cons { dep } else { indep };
+            return Some((pat.len(), glyph, kind, after_cons && joins));
         }
     }
+
+    // 2. Single-character rules
     let ch = rem.chars().next()?;
-    let (bn, is_cons) = match ch {
-        'a' => (if after_cons { "া" } else { "আ" }, false),
-        'i' => (if after_cons { "ি" } else { "ই" }, false),
-        'I' => (if after_cons { "ী" } else { "ঈ" }, false),
-        'u' => (if after_cons { "ু" } else { "উ" }, false),
-        'U' => (if after_cons { "ূ" } else { "ঊ" }, false),
-        'e' => (if after_cons { "ে" } else { "এ" }, false),
-        'o' => (if after_cons { "" } else { "অ" }, false),
-        'O' => (if after_cons { "ো" } else { "ও" }, false),
-        'k' | 'K' => ("ক", true), 'g' | 'G' => ("গ", true),
-        'c' | 'C' => ("চ", true), 'j' | 'J' => ("জ", true),
-        't' => ("ত", true), 'T' => ("ট", true),
-        'd' => ("দ", true), 'D' => ("ড", true),
-        'n' => ("ন", true), 'N' => ("ণ", true),
-        'p' | 'P' => ("প", true), 'f' | 'F' => ("ফ", true),
-        'b' | 'B' => ("ব", true), 'v' | 'V' => ("ভ", true),
-        'm' | 'M' => ("ম", true), 'z' | 'Z' => ("য", true),
-        'r' => ("র", true), 'R' => ("ড়", true),
-        'l' | 'L' => ("ল", true), 's' => ("স", true),
-        'S' => ("শ", true), 'h' | 'H' => ("হ", true),
-        'y' | 'Y' => ("য়", true), 'w' | 'W' => ("ও", false),
-        'x' | 'X' => ("ক্স", true), 'q' | 'Q' => ("ক", true),
-        '.' => ("।", false), '^' => ("ঁ", false), ':' => ("ঃ", false),
+    let (glyph, kind, joins) = match ch {
+        // Vowels & kars
+        'a' | 'A' => (if after_cons { "া" } else { "আ" }, TokenKind::Vowel, false),
+        'i' => (if after_cons { "ি" } else { "ই" }, TokenKind::Vowel, false),
+        'I' => (if after_cons { "ী" } else { "ঈ" }, TokenKind::Vowel, false),
+        'u' => (if after_cons { "ু" } else { "উ" }, TokenKind::Vowel, false),
+        'U' => (if after_cons { "ূ" } else { "ঊ" }, TokenKind::Vowel, false),
+        'e' | 'E' => (if after_cons { "ে" } else { "এ" }, TokenKind::Vowel, false),
+        'o' => (if after_cons { "" } else { "অ" }, TokenKind::Vowel, false),
+        'O' => (if after_cons { "ো" } else { "ও" }, TokenKind::Vowel, false),
+
+        // Contextual semivowels (Avro y-fola & w/b-fola rules)
+        'y' => (if after_cons { "য" } else { "য়" }, TokenKind::Consonant, after_cons),
+        'Y' => ("য়", TokenKind::Consonant, false),
+        'w' | 'W' => (if after_cons { "ব" } else { "ও" }, if after_cons { TokenKind::Consonant } else { TokenKind::Vowel }, after_cons),
+
+        // Consonants
+        'k' | 'K' | 'q' | 'Q' => ("ক", TokenKind::Consonant, after_cons),
+        'g' | 'G' => ("গ", TokenKind::Consonant, after_cons),
+        'c' | 'C' => ("চ", TokenKind::Consonant, after_cons),
+        'j' | 'J' => ("জ", TokenKind::Consonant, after_cons),
+        't' => ("ত", TokenKind::Consonant, after_cons),
+        'T' => ("ট", TokenKind::Consonant, after_cons),
+        'd' => ("দ", TokenKind::Consonant, after_cons),
+        'D' => ("ড", TokenKind::Consonant, after_cons),
+        'n' => ("ন", TokenKind::Consonant, after_cons),
+        'N' => ("ণ", TokenKind::Consonant, after_cons),
+        'p' | 'P' => ("প", TokenKind::Consonant, after_cons),
+        'f' | 'F' => ("ফ", TokenKind::Consonant, after_cons),
+        'b' | 'B' => ("ব", TokenKind::Consonant, after_cons),
+        'v' | 'V' => ("ভ", TokenKind::Consonant, after_cons),
+        'm' | 'M' => ("ম", TokenKind::Consonant, after_cons),
+        'z' | 'Z' => ("য", TokenKind::Consonant, after_cons),
+        'r' => ("র", TokenKind::Consonant, after_cons),
+        'R' => ("ড়", TokenKind::Consonant, false),
+        'l' | 'L' => ("ল", TokenKind::Consonant, after_cons),
+        's' => ("স", TokenKind::Consonant, after_cons),
+        'S' => ("শ", TokenKind::Consonant, after_cons),
+        'h' | 'H' => ("হ", TokenKind::Consonant, after_cons),
+        'x' | 'X' => ("ক্স", TokenKind::Consonant, after_cons),
+
+        // Punctuation & Bangla digits
+        '.' => ("।", TokenKind::Other, false),
+        '^' => ("ঁ", TokenKind::Other, false),
+        ':' => ("ঃ", TokenKind::Other, false),
+        '$' => ("৳", TokenKind::Other, false),
+        '0' => ("০", TokenKind::Other, false),
+        '1' => ("১", TokenKind::Other, false),
+        '2' => ("২", TokenKind::Other, false),
+        '3' => ("৩", TokenKind::Other, false),
+        '4' => ("৪", TokenKind::Other, false),
+        '5' => ("৫", TokenKind::Other, false),
+        '6' => ("৬", TokenKind::Other, false),
+        '7' => ("৭", TokenKind::Other, false),
+        '8' => ("৮", TokenKind::Other, false),
+        '9' => ("৯", TokenKind::Other, false),
         _ => return None,
     };
-    Some((ch.len_utf8(), bn, is_cons))
+
+    Some((ch.len_utf8(), glyph, kind, joins))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::transliterate;
+
+    #[test]
+    fn converts_basic_and_conjunct_bangla() {
+        assert_eq!(transliterate("ami"), "আমি");
+        assert_eq!(transliterate("bangla"), "বাংলা");
+        assert_eq!(transliterate("bangladesh"), "বাংলাদেশ");
+        assert_eq!(transliterate("bhasha"), "ভাশা");
+        assert_eq!(transliterate("bhaSha"), "ভাষা");
+        assert_eq!(transliterate("gram"), "গ্রাম");
+        assert_eq!(transliterate("kto"), "ক্ত");
+        assert_eq!(transliterate("k`to"), "কত");
+        assert_eq!(transliterate("prem"), "প্রেম");
+        assert_eq!(transliterate("ntro"), "ন্ত্র");
+        assert_eq!(transliterate("borNo"), "বর্ণ");
+        assert_eq!(transliterate("bishwo"), "বিশ্ব");
+        assert_eq!(transliterate("sotyo"), "সত্য");
+        assert_eq!(transliterate("rri"), "ঋ");
+        assert_eq!(transliterate("krri"), "কৃ");
+        assert_eq!(transliterate("t`"), "ৎ");
+        assert_eq!(transliterate("kkh"), "ক্ষ");
+        assert_eq!(transliterate("chh"), "ছ");
+        assert_eq!(transliterate("NG"), "ঙ");
+        assert_eq!(transliterate("dhonnobad"), "ধন্নবাদ");
+        assert_eq!(transliterate("2026."), "২০২৬।");
+    }
 }

@@ -103,6 +103,9 @@ jobs:
       - name: Cargo check (keyboard/)
         run: cargo check --manifest-path ${{ env.MANIFEST_PATH }} --target ${{ env.TARGET }}
 
+      - name: Run Bangla engine unit tests (keyboard/)
+        run: cargo test --manifest-path ${{ env.MANIFEST_PATH }} --target ${{ env.TARGET }}
+
       - name: Cargo build release (keyboard/)
         run: cargo build --release --manifest-path ${{ env.MANIFEST_PATH }} --target ${{ env.TARGET }}
 

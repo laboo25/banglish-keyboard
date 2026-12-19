@@ -16,11 +16,11 @@ mod win32 {
     use std::mem::size_of;
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
-        VK_BACK, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB,
+        ReleaseCapture, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
+        KEYEVENTF_UNICODE, VK_BACK, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowLongPtrW, ReleaseCapture, SendMessageW, SetLayeredWindowAttributes,
+        FindWindowW, GetWindowLongPtrW, SendMessageW, SetLayeredWindowAttributes,
         SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HTCAPTION, HWND_TOPMOST, LWA_ALPHA,
         SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WM_NCLBUTTONDOWN, WS_EX_LAYERED,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,

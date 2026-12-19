@@ -1,10 +1,14 @@
-// Mirrors keyboard/src/registry/bangla_engine.rs 1:1 for browser simulation.
+// Mirrors keyboard/src/registry/bangla_engine.rs 1:1.
+// Reference spec: OmicronLab Avro Phonetic / OpenBangla Keyboard (open source).
 
 const BANGLA_DICTIONARY: ReadonlyArray<readonly [string, string]> = [
   ["ami", "আমি"],
   ["amra", "আমরা"],
+  ["amar", "আমার"],
   ["apni", "আপনি"],
+  ["apnar", "আপনার"],
   ["tumi", "তুমি"],
+  ["tomar", "তোমার"],
   ["bangla", "বাংলা"],
   ["bangladesh", "বাংলাদেশ"],
   ["bhasha", "ভাষা"],
@@ -33,12 +37,8 @@ const BANGLA_DICTIONARY: ReadonlyArray<readonly [string, string]> = [
   ["shomoy", "সময়"],
   ["shobdo", "শব্দ"],
   ["kintu", "কিন্তু"],
-  ["amar", "আমার"],
-  ["tomar", "তোমার"],
-  ["apnar", "আপনার"],
   ["nomoskar", "নমস্কার"],
   ["salam", "সালাম"],
-  ["assalamualaikum", "আসসালামু আলাইকুম"],
   ["kobita", "কবিতা"],
   ["gaan", "গান"],
   ["jibon", "জীবন"],
@@ -46,41 +46,51 @@ const BANGLA_DICTIONARY: ReadonlyArray<readonly [string, string]> = [
   ["boro", "বড়"],
   ["sundor", "সুন্দর"],
   ["shohoz", "সহজ"],
+  ["bishwo", "বিশ্ব"],
+  ["borno", "বর্ণ"],
+  ["gram", "গ্রাম"],
+  ["sotyo", "সত্য"],
 ];
 
-const DIGRAPHS: ReadonlyArray<readonly [string, string, boolean]> = [
-  ["ksh", "ক্ষ", true],
-  ["ng", "ং", true],
-  ["kh", "খ", true],
-  ["gh", "ঘ", true],
-  ["ch", "চ", true],
-  ["jh", "ঝ", true],
-  ["th", "থ", true],
-  ["dh", "ধ", true],
-  ["ph", "ফ", true],
-  ["bh", "ভ", true],
-  ["sh", "শ", true],
-  ["Sh", "ষ", true],
-  ["Th", "ঠ", true],
-  ["Dh", "ঢ", true],
-  ["Ch", "ছ", true],
-  ["Ng", "ঙ", true],
-  ["rr", "ড়", true],
-  ["Rh", "ঢ়", true],
-  ["oi", "ৈ", false],
-  ["ou", "ৌ", false],
-  ["OO", "ঊ", false],
-  ["II", "ঈ", false],
+type TokenKind = "cons" | "vowel" | "other";
+
+const NON_JOINING_CONS = new Set(["ং", "ঃ", "ঁ", "ৎ", "ড়", "ঢ়", "য়"]);
+
+const SPECIAL_PATTERNS: ReadonlyArray<readonly [string, string, string, TokenKind, boolean]> = [
+  ["rri", "ৃ", "ঋ", "vowel", false],
+  ["kkh", "ক্ষ", "ক্ষ", "cons", true],
+  ["ksh", "ক্ষ", "ক্ষ", "cons", true],
+  ["chh", "ছ", "ছ", "cons", true],
+  ["t`", "ৎ", "ৎ", "other", false],
+  ["NG", "ঙ", "ঙ", "cons", true],
+  ["Ng", "ঞ", "ঞ", "cons", true],
+  ["ng", "ং", "ং", "other", false],
+  ["kh", "খ", "খ", "cons", true],
+  ["gh", "ঘ", "ঘ", "cons", true],
+  ["ch", "চ", "চ", "cons", true],
+  ["Ch", "ছ", "ছ", "cons", true],
+  ["jh", "ঝ", "ঝ", "cons", true],
+  ["th", "থ", "থ", "cons", true],
+  ["Th", "ঠ", "ঠ", "cons", true],
+  ["dh", "ধ", "ধ", "cons", true],
+  ["Dh", "ঢ", "ঢ", "cons", true],
+  ["ph", "ফ", "ফ", "cons", true],
+  ["bh", "ভ", "ভ", "cons", true],
+  ["sh", "শ", "শ", "cons", true],
+  ["Sh", "ষ", "ষ", "cons", true],
+  ["rr", "ড়", "ড়", "cons", false],
+  ["Rh", "ঢ়", "ঢ়", "cons", false],
+  ["oi", "ৈ", "ঐ", "vowel", false],
+  ["OI", "ৈ", "ঐ", "vowel", false],
+  ["ou", "ৌ", "ঔ", "vowel", false],
+  ["OU", "ৌ", "ঔ", "vowel", false],
+  ["OO", "ঊ", "ঊ", "vowel", false],
+  ["II", "ঈ", "ঈ", "vowel", false],
+  ["..", "..", "..", "other", false],
+  [",,", "্", "্", "other", false],
 ];
 
-const INDEP_DIGRAPHS: Record<string, string> = {
-  oi: "ঐ",
-  ou: "ঔ",
-  OO: "ঊ",
-  II: "ঈ",
-};
-
-const CONSONANT_MAP: Record<string, string> = {
+const SINGLE_CONSONANTS: Record<string, string> = {
   k: "ক", K: "ক", q: "ক", Q: "ক",
   g: "গ", G: "গ",
   c: "চ", C: "চ",
@@ -94,40 +104,48 @@ const CONSONANT_MAP: Record<string, string> = {
   v: "ভ", V: "ভ",
   m: "ম", M: "ম",
   z: "য", Z: "য",
-  r: "র", R: "ড়",
+  r: "র",
   l: "ল", L: "ল",
   s: "স", S: "শ",
   h: "হ", H: "হ",
-  y: "য়", Y: "য়",
   x: "ক্স", X: "ক্স",
 };
 
-const VOWEL_KAR: Record<string, string> = {
-  a: "া", i: "ি", I: "ী", u: "ু", U: "ূ", e: "ে", o: "", O: "ো", w: "ও", W: "ও",
-};
-
-const VOWEL_INDEP: Record<string, string> = {
-  a: "আ", i: "ই", I: "ঈ", u: "উ", U: "ঊ", e: "এ", o: "অ", O: "ও", w: "ও", W: "ও",
+const SINGLE_OTHER: Record<string, string> = {
+  ".": "।",
+  "^": "ঁ",
+  ":": "ঃ",
+  "$": "৳",
+  "0": "০", "1": "১", "2": "২", "3": "৩", "4": "৪",
+  "5": "৫", "6": "৬", "7": "৭", "8": "৮", "9": "৯",
 };
 
 export function transliterateBangla(input: string): string {
   if (!input) return "";
   let out = "";
   let i = 0;
-  let afterConsonant = false;
+  let prev: TokenKind = "other";
+  let prevCanJoin = false;
 
   while (i < input.length) {
     const rem = input.slice(i);
+    if (rem.startsWith("`")) {
+      prev = "other";
+      prevCanJoin = false;
+      i += 1;
+      continue;
+    }
+
+    const afterCons = prev === "cons";
     let matched = false;
 
-    for (const [pat, glyph, isCons] of DIGRAPHS) {
+    for (const [pat, dep, indep, kind, joins] of SPECIAL_PATTERNS) {
       if (rem.startsWith(pat)) {
-        if (!isCons && !afterConsonant && INDEP_DIGRAPHS[pat]) {
-          out += INDEP_DIGRAPHS[pat];
-        } else {
-          out += glyph;
-        }
-        afterConsonant = isCons;
+        const glyph = afterCons ? dep : indep;
+        if (afterCons && joins && prevCanJoin) out += "্";
+        out += glyph;
+        prev = kind;
+        prevCanJoin = kind === "cons" && !NON_JOINING_CONS.has(glyph);
         i += pat.length;
         matched = true;
         break;
@@ -136,24 +154,63 @@ export function transliterateBangla(input: string): string {
     if (matched) continue;
 
     const ch = input[i];
-    if (ch in VOWEL_KAR) {
-      out += afterConsonant ? VOWEL_KAR[ch] : VOWEL_INDEP[ch];
-      afterConsonant = false;
-    } else if (ch in CONSONANT_MAP) {
-      out += CONSONANT_MAP[ch];
-      afterConsonant = true;
-    } else if (ch === ".") {
-      out += "।";
-      afterConsonant = false;
-    } else if (ch === "^") {
-      out += "ঁ";
-      afterConsonant = false;
-    } else if (ch === ":") {
-      out += "ঃ";
-      afterConsonant = false;
+    if (ch === "a" || ch === "A") {
+      out += afterCons ? "া" : "আ";
+      prev = "vowel"; prevCanJoin = false;
+    } else if (ch === "i") {
+      out += afterCons ? "ি" : "ই";
+      prev = "vowel"; prevCanJoin = false;
+    } else if (ch === "I") {
+      out += afterCons ? "ী" : "ঈ";
+      prev = "vowel"; prevCanJoin = false;
+    } else if (ch === "u") {
+      out += afterCons ? "ু" : "উ";
+      prev = "vowel"; prevCanJoin = false;
+    } else if (ch === "U") {
+      out += afterCons ? "ূ" : "ঊ";
+      prev = "vowel"; prevCanJoin = false;
+    } else if (ch === "e" || ch === "E") {
+      out += afterCons ? "ে" : "এ";
+      prev = "vowel"; prevCanJoin = false;
+    } else if (ch === "o") {
+      out += afterCons ? "" : "অ";
+      prev = "vowel"; prevCanJoin = false;
+    } else if (ch === "O") {
+      out += afterCons ? "ো" : "ও";
+      prev = "vowel"; prevCanJoin = false;
+    } else if (ch === "y") {
+      if (afterCons && prevCanJoin) out += "্";
+      out += afterCons ? "য" : "য়";
+      prev = "cons"; prevCanJoin = afterCons;
+    } else if (ch === "Y") {
+      out += "য়";
+      prev = "cons"; prevCanJoin = false;
+    } else if (ch === "w" || ch === "W") {
+      if (afterCons) {
+        if (prevCanJoin) out += "্";
+        out += "ব";
+        prev = "cons"; prevCanJoin = true;
+      } else {
+        out += "ও";
+        prev = "vowel"; prevCanJoin = false;
+      }
+    } else if (ch === "R") {
+      out += "ড়";
+      prev = "cons"; prevCanJoin = false;
+    } else if (ch in SINGLE_CONSONANTS) {
+      if (afterCons && prevCanJoin) out += "্";
+      const glyph = SINGLE_CONSONANTS[ch];
+      out += glyph;
+      prev = "cons";
+      prevCanJoin = !NON_JOINING_CONS.has(glyph);
+    } else if (ch in SINGLE_OTHER) {
+      out += SINGLE_OTHER[ch];
+      prev = "other";
+      prevCanJoin = false;
     } else {
       out += ch;
-      afterConsonant = false;
+      prev = "other";
+      prevCanJoin = false;
     }
     i += 1;
   }
