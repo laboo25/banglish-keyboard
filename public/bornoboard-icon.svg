@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <rect x="216" y="226" width="700" height="668" rx="176" fill="#38a3c7" fill-opacity="0.40" />
+  <rect x="108" y="130" width="700" height="668" rx="176" fill="#0b6e99" fill-opacity="0.86" />
+  <rect x="113" y="135" width="690" height="658" rx="171" stroke="#ffffff" stroke-opacity="0.24" stroke-width="10" />
+  <text x="470" y="542" text-anchor="middle" font-family="'Hind Siliguri', 'Noto Sans Bengali', sans-serif" font-size="470" font-weight="700" fill="#ffffff" fill-opacity="0.98">ব</text>
+  <rect x="328" y="678" width="260" height="32" rx="16" fill="#ffffff" fill-opacity="0.68" />
+</svg>

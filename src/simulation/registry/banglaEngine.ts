@@ -218,6 +218,24 @@ export function transliterateBangla(input: string): string {
   return out;
 }
 
+/** Computes minimal (backspaces, insert) diff in Unicode code points for live phonetic typing. */
+export function computeLiveDiff(prev: string, next: string): { backspaces: number; insert: string } {
+  const prevChars = Array.from(prev);
+  const nextChars = Array.from(next);
+  let matched = 0;
+  while (
+    matched < prevChars.length &&
+    matched < nextChars.length &&
+    prevChars[matched] === nextChars[matched]
+  ) {
+    matched += 1;
+  }
+  return {
+    backspaces: prevChars.length - matched,
+    insert: nextChars.slice(matched).join(""),
+  };
+}
+
 export interface RecentWordEntry {
   word: string;
   count: number;

@@ -78,7 +78,7 @@ export function TargetEditorWindow({
       <textarea
         value={text}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="Tap or click keys on the floating keyboard below — e.g. type a-m-i then space for আমি…"
+        placeholder="Tap or click keys on the floating keyboard below — e.g. type a-m-i to see আমি typed live…"
         className="w-full flex-1 resize-none bg-transparent p-4 font-bn text-lg leading-relaxed outline-none placeholder:opacity-50"
         style={{ color: "var(--bb-ink)" }}
       />

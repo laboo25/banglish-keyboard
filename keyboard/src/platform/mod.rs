@@ -33,6 +33,10 @@ pub trait PlatformBridge {
     /// Injects a Unicode string (Bangla, English, emoji) into the focused app.
     fn send_text(&self, text: &str);
 
+    /// Atomically deletes `backspaces` characters and injects `text` in a single OS event batch
+    /// so live phonetic Bangla typing transforms characters with zero flicker.
+    fn replace_text(&self, backspaces: usize, text: &str);
+
     /// Sends a virtual control key (Backspace, Enter, Left, Right, Tab).
     fn send_control_key(&self, key: ControlKey);
 }

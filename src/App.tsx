@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Sun, Moon } from "lucide-react";
+import { Sun, Moon } from "lucide-react";
 import { FloatingKeyboard, type KeyboardSize } from "./simulation/components/FloatingKeyboard";
 import { TargetEditorWindow } from "./simulation/components/TargetEditorWindow";
 import { SourceInspector } from "./simulation/components/SourceInspector";
@@ -79,13 +79,19 @@ export default function App() {
       >
         <a
           href="#desktop"
-          className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0"
+          className="flex items-center gap-2 text-lg font-bold tracking-tight whitespace-nowrap shrink-0"
           onClick={(e) => {
             e.preventDefault();
             setInspectorOpen(false);
           }}
         >
-          {APP_VERSION.name}
+          <img
+            src="/bornoboard-icon.png"
+            alt="BornoBoard icon"
+            className="h-7 w-7 shrink-0"
+            referrerPolicy="no-referrer"
+          />
+          <span>{APP_VERSION.name}</span>
         </a>
 
         <nav className="hidden items-center gap-6 text-sm font-medium md:flex">
@@ -205,6 +211,13 @@ export default function App() {
           onPosChange={setPos}
           containerRef={desktopRef}
           onInsertText={(chunk) => setTypedText((prev) => prev + chunk)}
+          onReplaceText={(backspaces, insert) =>
+            setTypedText((prev) => {
+              const base =
+                backspaces > 0 ? Array.from(prev).slice(0, -backspaces).join("") : prev;
+              return base + insert;
+            })
+          }
           onBackspace={() =>
             setTypedText((prev) => Array.from(prev).slice(0, -1).join(""))
           }
@@ -231,7 +244,12 @@ export default function App() {
               }`}
               title="Toggle floating Bangla keyboard"
             >
-              <Keyboard className="h-4 w-4" />
+              <img
+                src="/bornoboard-icon.png"
+                alt=""
+                className="h-5 w-5 shrink-0"
+                referrerPolicy="no-referrer"
+              />
               <span>{kbVisible ? "Hide Keyboard" : "Show Keyboard"}</span>
             </button>
           </div>

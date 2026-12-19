@@ -15,6 +15,7 @@ import {
   type KeyboardThemeId,
 } from "../registry/themeRegistry";
 import {
+  computeLiveDiff,
   getBanglaSuggestions,
   loadRecentWords,
   recordRecentWord,
@@ -48,6 +49,7 @@ interface FloatingKeyboardProps {
   onPosChange: (pos: { x: number; y: number }) => void;
   containerRef: React.RefObject<HTMLDivElement | null>;
   onInsertText: (text: string) => void;
+  onReplaceText: (backspaces: number, insert: string) => void;
   onBackspace: () => void;
   onHide: () => void;
   onLastEvent: (label: string) => void;
@@ -71,6 +73,7 @@ export function FloatingKeyboard({
   onPosChange,
   containerRef,
   onInsertText,
+  onReplaceText,
   onBackspace,
   onHide,
   onLastEvent,
@@ -78,6 +81,7 @@ export function FloatingKeyboard({
   const [shiftMode, setShiftMode] = useState<ShiftMode>("off");
   const [previousLayout, setPreviousLayout] = useState<LayoutId>("bn-phonetic");
   const [composingRaw, setComposingRaw] = useState("");
+  const emittedRef = useRef("");
   const [plainWord, setPlainWord] = useState("");
   const [recentWords, setRecentWords] = useState<RecentWordEntry[]>(() => loadRecentWords());
   const [showOptions, setShowOptions] = useState(false);
@@ -104,11 +108,12 @@ export function FloatingKeyboard({
     });
   };
 
-  const commitPending = (): string => {
-    if (!composingRaw) return "";
-    const text = transliterateBangla(composingRaw);
+  const finalizeLive = (): string => {
+    const word = emittedRef.current || (composingRaw ? transliterateBangla(composingRaw) : "");
+    emittedRef.current = "";
     setComposingRaw("");
-    return text;
+    if (word) rememberWord(word);
+    return word;
   };
 
   const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -169,8 +174,7 @@ export function FloatingKeyboard({
         if (layout === "bn-symbols") {
           onLayoutChange(previousLayout);
         } else {
-          const pending = commitPending();
-          if (pending) onInsertText(pending);
+          finalizeLive();
           if (layout !== "emoji") {
             setPreviousLayout(layout);
           }
@@ -179,8 +183,7 @@ export function FloatingKeyboard({
         setShiftMode("off");
         return;
       case "emoji": {
-        const pending = commitPending();
-        if (pending) onInsertText(pending);
+        finalizeLive();
         if (layout === "emoji") {
           onLayoutChange(previousLayout);
         } else {
@@ -193,8 +196,7 @@ export function FloatingKeyboard({
         return;
       }
       case "lang": {
-        const pending = commitPending();
-        if (pending) onInsertText(pending);
+        finalizeLive();
         const nextLayout: LayoutId =
           layout === "bn-phonetic"
             ? "bn-fixed"
@@ -208,8 +210,13 @@ export function FloatingKeyboard({
       }
       case "backspace":
         if (composingRaw.length > 0) {
-          setComposingRaw((prev) => prev.slice(0, -1));
-          onLastEvent("Buffer pop");
+          const nextRaw = composingRaw.slice(0, -1);
+          const nextBn = transliterateBangla(nextRaw);
+          const { backspaces, insert } = computeLiveDiff(emittedRef.current, nextBn);
+          emittedRef.current = nextBn;
+          setComposingRaw(nextRaw);
+          onReplaceText(backspaces, insert);
+          onLastEvent(backspaces > 0 || insert ? `Live -${backspaces} "${insert}"` : "Buffer pop");
         } else {
           setPlainWord((prev) => prev.slice(0, -1));
           onBackspace();
@@ -217,24 +224,22 @@ export function FloatingKeyboard({
         }
         return;
       case "space": {
-        const pending = commitPending();
-        if (pending) rememberWord(pending);
-        else if (plainWord) {
+        const finalized = finalizeLive();
+        if (!finalized && plainWord) {
           rememberWord(plainWord);
           setPlainWord("");
         }
-        onInsertText(pending ? `${pending} ` : " ");
-        onLastEvent(pending ? `Commit "${pending}"` : "VK_SPACE");
+        onInsertText(" ");
+        onLastEvent(finalized ? `Finalized "${finalized}"` : "VK_SPACE");
         return;
       }
       case "enter": {
-        const pending = commitPending();
-        if (pending) rememberWord(pending);
-        else if (plainWord) {
+        const finalized = finalizeLive();
+        if (!finalized && plainWord) {
           rememberWord(plainWord);
           setPlainWord("");
         }
-        onInsertText(pending ? `${pending}\n` : "\n");
+        onInsertText("\n");
         onLastEvent("VK_RETURN");
         return;
       }
@@ -242,20 +247,23 @@ export function FloatingKeyboard({
         const isAsciiAlpha = /^[a-zA-Z]$/.test(value);
         if (layout === "bn-phonetic" && isAsciiAlpha) {
           if (plainWord) setPlainWord("");
-          setComposingRaw((prev) => prev + value);
-          onLastEvent(`Phonetic "${value}"`);
+          const nextRaw = composingRaw + value;
+          const nextBn = transliterateBangla(nextRaw);
+          const { backspaces, insert } = computeLiveDiff(emittedRef.current, nextBn);
+          emittedRef.current = nextBn;
+          setComposingRaw(nextRaw);
+          onReplaceText(backspaces, insert);
+          onLastEvent(`Live "${nextBn}"`);
         } else {
-          const pending = commitPending();
-          if (pending) rememberWord(pending);
+          finalizeLive();
           if (/^[\p{L}\p{N}\u0980-\u09FF]+$/u.test(value)) {
             setPlainWord((prev) => prev + value);
           } else if (plainWord) {
             rememberWord(plainWord);
             setPlainWord("");
           }
-          const out = pending + value;
-          onInsertText(out);
-          onLastEvent(`Unicode "${out}"`);
+          onInsertText(value);
+          onLastEvent(`Unicode "${value}"`);
         }
         if (shiftMode === "once") setShiftMode("off");
         return;
@@ -265,10 +273,12 @@ export function FloatingKeyboard({
 
   const handleSuggestionPick = (word: string) => {
     playKeyTap(soundOn, false);
+    const { backspaces, insert } = computeLiveDiff(emittedRef.current, `${word} `);
+    emittedRef.current = "";
     setComposingRaw("");
     setPlainWord("");
     rememberWord(word);
-    onInsertText(`${word} `);
+    onReplaceText(backspaces, insert);
     onLastEvent(`Pick "${word}"`);
   };
 

@@ -12,7 +12,11 @@ export component MainWindow inherits Window {
     title: "BornoBoard";
     no-frame: true;
     always-on-top: true;
+    min-width: BornoTheme.window-width;
+    max-width: BornoTheme.window-width;
     preferred-width: BornoTheme.window-width;
+    min-height: root.options-open ? BornoTheme.window-height-options : BornoTheme.window-height-base;
+    max-height: root.options-open ? BornoTheme.window-height-options : BornoTheme.window-height-base;
     preferred-height: root.options-open ? BornoTheme.window-height-options : BornoTheme.window-height-base;
     background: transparent;
 

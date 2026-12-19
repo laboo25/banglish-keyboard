@@ -41,8 +41,12 @@ fn main() -> Result<(), slint::PlatformError> {
         (reg.state.opacity, reg.state.docked, pos)
     };
 
-    // Show window first so the real Win32 HWND exists before applying styles and restoring position.
+    // Show window first so the real Win32 HWND exists before applying DPI size, styles, and position.
     app.show()?;
+    {
+        let reg = registry.borrow();
+        theme_sync::apply_size_tier(&app, &reg.themes, &reg.state.size);
+    }
     {
         bridge.configure_floating_window("BornoBoard");
         bridge.set_window_opacity(saved_opacity);
@@ -140,7 +144,9 @@ fn main() -> Result<(), slint::PlatformError> {
                         win.global::<BornoTheme>().get_key_height(),
                     ));
                 let height = theme_sync::window_height_for(&reg.themes, key_h, open);
-                win.window().set_size(slint::LogicalSize::new(width, height));
+                let scale = win.window().scale_factor().max(1.0);
+                win.window()
+                    .set_size(slint::LogicalSize::new(width, height).to_physical(scale));
             }
         });
     }
@@ -180,12 +186,16 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_size_changed(move |tier| {
             let mut reg = registry.borrow_mut();
             if let Some(win) = app_weak.upgrade() {
-                theme_sync::apply_size_tier(&win, &reg.themes, &tier);
-                if win.get_docked() {
-                    bridge.dock_to_bottom();
+                if reg.themes.find_size(&tier).is_some() {
+                    theme_sync::apply_size_tier(&win, &reg.themes, &tier);
+                    if win.get_docked() {
+                        bridge.dock_to_bottom();
+                    } else if let Some((x, y)) = bridge.get_window_position() {
+                        bridge.set_window_position(x, y);
+                    }
+                    reg.state.size = tier.to_string();
+                    reg.persist_state();
                 }
-                reg.state.size = tier.to_string();
-                reg.persist_state();
             }
         });
     }
@@ -197,10 +207,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let plain_word = Rc::clone(&plain_word);
         app.on_layout_changed(move |next| {
             let mut reg = registry.borrow_mut();
-            let pending = reg.engine.commit();
-            if !pending.is_empty() {
-                bridge.send_text(&pending);
-            }
+            reg.engine.finalize_live();
             let word = std::mem::take(&mut *plain_word.borrow_mut());
             reg.engine.record_word(&word);
             if matches!(next.as_str(), "bn-phonetic" | "bn-fixed" | "en-qwerty") {
@@ -226,15 +233,13 @@ fn main() -> Result<(), slint::PlatformError> {
             let layout = win.get_active_layout();
             if layout == "bn-phonetic" && text.chars().all(|c| c.is_ascii_alphabetic()) {
                 plain_word.borrow_mut().clear();
-                reg.engine.push_latin(&text);
+                let (backspaces, insert) = reg.engine.push_latin_live(&text);
+                bridge.replace_text(backspaces, &insert);
                 win.set_composing_text(SharedString::from(reg.engine.preview()));
                 win.set_composing_raw(SharedString::from(reg.engine.raw_buffer()));
                 refresh_suggestions(&win, &reg);
             } else {
-                let pending = reg.engine.commit();
-                if !pending.is_empty() {
-                    bridge.send_text(&pending);
-                }
+                reg.engine.finalize_live();
                 if text.chars().all(|c| c.is_alphanumeric() || ('\u{0980}'..='\u{09FF}').contains(&c)) {
                     plain_word.borrow_mut().push_str(&text);
                 } else {
@@ -256,11 +261,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let plain_word = Rc::clone(&plain_word);
         app.on_suggestion_picked(move |word| {
             let mut reg = registry.borrow_mut();
-            reg.engine.clear();
             plain_word.borrow_mut().clear();
-            reg.engine.record_word(&word);
+            let (backspaces, insert) = reg.engine.pick_live(&word);
             reg.persist_state();
-            bridge.send_text(&format!("{word} "));
+            bridge.replace_text(backspaces, &insert);
             if let Some(win) = app_weak.upgrade() {
                 win.set_composing_text(SharedString::from(""));
                 win.set_composing_raw(SharedString::from(""));
@@ -279,19 +283,19 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(win) = app_weak.upgrade() else { return };
             match action.as_str() {
                 "space" => {
-                    let pending = reg.engine.commit();
-                    if !pending.is_empty() {
-                        bridge.send_text(&format!("{pending} "));
-                    } else {
+                    let committed = reg.engine.finalize_live();
+                    if committed.is_empty() {
                         let word = std::mem::take(&mut *plain_word.borrow_mut());
                         reg.engine.record_word(&word);
-                        bridge.send_control_key(ControlKey::Space);
                     }
+                    bridge.send_control_key(ControlKey::Space);
                     win.set_composing_text(SharedString::from(""));
                     win.set_composing_raw(SharedString::from(""));
                 }
                 "backspace" => {
-                    if !reg.engine.pop() {
+                    if let Some((backspaces, insert)) = reg.engine.pop_live() {
+                        bridge.replace_text(backspaces, &insert);
+                    } else {
                         plain_word.borrow_mut().pop();
                         bridge.send_control_key(ControlKey::Backspace);
                     }
@@ -299,10 +303,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     win.set_composing_raw(SharedString::from(reg.engine.raw_buffer()));
                 }
                 "enter" => {
-                    let pending = reg.engine.commit();
-                    if !pending.is_empty() {
-                        bridge.send_text(&pending);
-                    } else {
+                    let committed = reg.engine.finalize_live();
+                    if committed.is_empty() {
                         let word = std::mem::take(&mut *plain_word.borrow_mut());
                         reg.engine.record_word(&word);
                     }
@@ -311,6 +313,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     win.set_composing_raw(SharedString::from(""));
                 }
                 "close" => {
+                    reg.engine.finalize_live();
                     reg.persist_state();
                     let _ = slint::quit_event_loop();
                 }

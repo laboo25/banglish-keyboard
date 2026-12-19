@@ -132,5 +132,7 @@ pub fn apply_size_tier(app: &MainWindow, reg: &ThemeRegistry, tier_id: &str) {
     ui.set_window_height_options(opts_h);
 
     let height = if app.get_options_open() { opts_h } else { base_h };
-    app.window().set_size(slint::LogicalSize::new(size.width, height));
+    let scale = app.window().scale_factor().max(1.0);
+    app.window()
+        .set_size(slint::LogicalSize::new(size.width, height).to_physical(scale));
 }

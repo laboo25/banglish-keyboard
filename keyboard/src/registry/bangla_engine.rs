@@ -16,6 +16,7 @@ const MAX_RECENT_WORDS: usize = 64;
 /// Reference spec: OmicronLab Avro Phonetic / OpenBangla Keyboard (MIT / MPL-2.0 open source).
 pub struct BanglaEngine {
     buffer: String,
+    emitted: String,
     dictionary: Vec<(&'static str, &'static str)>,
     recent: Vec<RecentWord>,
     seq: u64,
@@ -25,6 +26,7 @@ impl BanglaEngine {
     pub fn new() -> Self {
         Self {
             buffer: String::new(),
+            emitted: String::new(),
             dictionary: vec![
                 ("ami", "আমি"), ("amra", "আমরা"), ("amar", "আমার"),
                 ("apni", "আপনি"), ("apnar", "আপনার"), ("tumi", "তুমি"), ("tomar", "তোমার"),
@@ -51,12 +53,58 @@ impl BanglaEngine {
         self.buffer.push_str(ch);
     }
 
+    /// Live on-the-fly push: appends Latin input and returns minimal (backspaces, insert)
+    /// diff against what is already emitted inside the target app.
+    pub fn push_latin_live(&mut self, ch: &str) -> (usize, String) {
+        self.buffer.push_str(ch);
+        let next = self.preview();
+        let (backspaces, insert) = compute_live_diff(&self.emitted, &next);
+        let insert_owned = insert.to_string();
+        self.emitted = next;
+        (backspaces, insert_owned)
+    }
+
     pub fn pop(&mut self) -> bool {
         self.buffer.pop().is_some()
     }
 
+    /// Live on-the-fly pop: removes one Latin char from the composing buffer and returns
+    /// Some((backspaces, insert)) if the buffer was active, or None to pass VK_BACK through.
+    pub fn pop_live(&mut self) -> Option<(usize, String)> {
+        self.buffer.pop()?;
+        let next = self.preview();
+        let (backspaces, insert) = compute_live_diff(&self.emitted, &next);
+        let insert_owned = insert.to_string();
+        self.emitted = next;
+        Some((backspaces, insert_owned))
+    }
+
+    /// Replaces the currently emitted live word with the picked suggestion plus a trailing space.
+    pub fn pick_live(&mut self, word: &str) -> (usize, String) {
+        let target = format!("{word} ");
+        let (backspaces, insert) = compute_live_diff(&self.emitted, &target);
+        let insert_owned = insert.to_string();
+        self.buffer.clear();
+        self.emitted.clear();
+        self.record_word(word);
+        (backspaces, insert_owned)
+    }
+
+    /// Finalizes the active live word (already visible in the target app) without re-sending it.
+    pub fn finalize_live(&mut self) -> String {
+        let word = if !self.emitted.is_empty() {
+            std::mem::take(&mut self.emitted)
+        } else {
+            self.preview()
+        };
+        self.buffer.clear();
+        self.record_word(&word);
+        word
+    }
+
     pub fn clear(&mut self) {
         self.buffer.clear();
+        self.emitted.clear();
     }
 
     pub fn raw_buffer(&self) -> &str {
@@ -70,6 +118,7 @@ impl BanglaEngine {
     pub fn commit(&mut self) -> String {
         let out = self.preview();
         self.buffer.clear();
+        self.emitted.clear();
         self.record_word(&out);
         out
     }
@@ -319,9 +368,51 @@ fn match_token(rem: &str, prev: TokenKind) -> Option<(usize, &'static str, Token
     Some((ch.len_utf8(), glyph, kind, joins))
 }
 
+/// Computes minimal (backspaces, suffix_to_insert) diff by Unicode scalar value
+/// so live phonetic typing only edits the changed tail of a word.
+pub fn compute_live_diff<'a>(prev: &str, next: &'a str) -> (usize, &'a str) {
+    let mut prev_chars = prev.chars();
+    let mut next_chars = next.chars();
+    let mut byte_offset = 0;
+    let mut matched = 0;
+    loop {
+        match (prev_chars.next(), next_chars.next()) {
+            (Some(a), Some(b)) if a == b => {
+                matched += 1;
+                byte_offset += b.len_utf8();
+            }
+            _ => break,
+        }
+    }
+    let prev_len = prev.chars().count();
+    (prev_len - matched, &next[byte_offset..])
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{transliterate, BanglaEngine};
+    use super::{compute_live_diff, transliterate, BanglaEngine};
+
+    #[test]
+    fn computes_live_phonetic_diffs() {
+        assert_eq!(compute_live_diff("", "আ"), (0, "আ"));
+        assert_eq!(compute_live_diff("আ", "আম"), (0, "ম"));
+        assert_eq!(compute_live_diff("ক", "খ"), (1, "খ"));
+        assert_eq!(compute_live_diff("ক", "ক্ত"), (0, "্ত"));
+        assert_eq!(compute_live_diff("ক্ত", "ক্ত"), (0, ""));
+        assert_eq!(compute_live_diff("খ", "ক"), (1, "ক"));
+        assert_eq!(compute_live_diff("বাংল", "বাংলাদেশ "), (0, "াদেশ "));
+
+        let mut engine = BanglaEngine::new();
+        assert_eq!(engine.push_latin_live("k"), (0, "ক".to_string()));
+        assert_eq!(engine.push_latin_live("h"), (1, "খ".to_string()));
+        assert_eq!(engine.pop_live(), Some((1, "ক".to_string())));
+        assert_eq!(engine.pop_live(), Some((1, "".to_string())));
+        assert_eq!(engine.pop_live(), None);
+        assert_eq!(engine.push_latin_live("b"), (0, "ব".to_string()));
+        assert_eq!(engine.push_latin_live("a"), (0, "া".to_string()));
+        assert_eq!(engine.pick_live("বাংলা"), (0, "ংলা ".to_string()));
+        assert_eq!(engine.finalize_live(), "");
+    }
 
     #[test]
     fn tracks_recent_most_used_words() {

@@ -395,6 +395,66 @@ mod win32 {
             SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32);
         }
     }
+
+    pub fn inject_replace(backspaces: usize, text: &str) {
+        if backspaces == 0 && text.is_empty() {
+            return;
+        }
+        ensure_target_focused();
+        let utf16_len = text.encode_utf16().count();
+        let mut inputs: Vec<INPUT> = Vec::with_capacity((backspaces + utf16_len) * 2);
+        for _ in 0..backspaces {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT { wVk: VK_BACK, wScan: 0, dwFlags: 0, time: 0, dwExtraInfo: 0 },
+                },
+            });
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VK_BACK,
+                        wScan: 0,
+                        dwFlags: KEYEVENTF_KEYUP,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            });
+        }
+        for unit in text.encode_utf16() {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: 0,
+                        wScan: unit,
+                        dwFlags: KEYEVENTF_UNICODE,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            });
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: 0,
+                        wScan: unit,
+                        dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            });
+        }
+        if !inputs.is_empty() {
+            unsafe {
+                SendInput(inputs.len() as u32, inputs.as_ptr(), size_of::<INPUT>() as i32);
+            }
+        }
+    }
 }
 
 impl PlatformBridge for WindowsBridge {
@@ -458,6 +518,13 @@ impl PlatformBridge for WindowsBridge {
         win32::inject_unicode(text);
         #[cfg(not(windows))]
         println!("[preview-inject] {text}");
+    }
+
+    fn replace_text(&self, backspaces: usize, text: &str) {
+        #[cfg(windows)]
+        win32::inject_replace(backspaces, text);
+        #[cfg(not(windows))]
+        println!("[preview-replace] -{backspaces} +{text}");
     }
 
     fn send_control_key(&self, key: ControlKey) {
