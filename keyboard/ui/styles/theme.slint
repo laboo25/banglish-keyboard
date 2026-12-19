@@ -1,0 +1,86 @@
+// Centralized option model structs populated dynamically from keyboard/config/themes.json via Rust.
+export struct ThemeOption {
+    id: string,
+    label: string,
+}
+
+export struct SizeOption {
+    id: string,
+    label: string,
+    width: length,
+    key-height: length,
+}
+
+export struct OpacityOption {
+    value: float,
+    label: string,
+}
+
+// Single global variable hub for all colors, typography, spacing, radii, and options.
+// Zero hardcoded theme branches exist anywhere in Slint UI components.
+export global BornoTheme {
+    in-out property <string> version: "0.1.0";
+    in-out property <string> active-theme: "daylight";
+    in-out property <string> size-tier: "comfort";
+    in-out property <float> surface-opacity: 0.96;
+
+    // Dynamic registry models pushed from Rust (keyboard/config/themes.json)
+    in-out property <[ThemeOption]> theme-options: [];
+    in-out property <[SizeOption]> size-options: [];
+    in-out property <[OpacityOption]> opacity-options: [];
+
+    // Semantic color variables (pushed from keyboard/config/themes.json by Rust)
+    in-out property <color> surface-bg: #e8edf3;
+    in-out property <color> key-bg: #ffffff;
+    in-out property <color> key-pressed-bg: #dde6f0;
+    in-out property <color> modifier-bg: #d5dde7;
+    in-out property <color> accent: #0b6e99;
+    in-out property <color> accent-ink: #ffffff;
+    in-out property <color> ink: #15202b;
+    in-out property <color> muted-ink: #4b5a6b;
+    in-out property <color> border: #c4cfdc;
+    in-out property <color> hover-tint: #0f1c2a0d;
+    in-out property <color> hover-tint-strong: #0f1c2a14;
+    in-out property <color> key-shadow: #0f1c2a1f;
+    in-out property <color> popup-shadow: #0f1c2a38;
+    in-out property <color> window-shadow: #0f1c2a33;
+
+    // Typography tokens
+    in-out property <string> font-ui: "Plus Jakarta Sans";
+    in-out property <string> font-bn: "Hind Siliguri";
+    in-out property <length> font-size-key: 19px;
+    in-out property <length> font-size-popup: 22px;
+    in-out property <length> font-size-suggestion: 15px;
+    in-out property <length> font-size-modifier: 13px;
+    in-out property <length> font-size-sm: 12px;
+    in-out property <length> font-size-xs: 11px;
+    in-out property <length> font-size-hint: 10px;
+
+    // Geometry, spacing, and radii tokens
+    in-out property <length> radius-window: 16px;
+    in-out property <length> radius-key: 10px;
+    in-out property <length> radius-lg: 12px;
+    in-out property <length> radius-md: 8px;
+    in-out property <length> radius-sm: 6px;
+    in-out property <length> radius-xs: 5px;
+    in-out property <length> space-xs: 4px;
+    in-out property <length> space-sm: 8px;
+    in-out property <length> space-md: 12px;
+    in-out property <length> key-gap: 6px;
+
+    // Component sizing tokens
+    in-out property <length> toolbar-height: 36px;
+    in-out property <length> toolbar-btn-size: 28px;
+    in-out property <length> suggestion-height: 40px;
+    in-out property <length> suggestion-item-height: 32px;
+    in-out property <length> window-height-base: 316px;
+    in-out property <length> window-height-options: 368px;
+    in-out property <length> popup-size: 46px;
+    in-out property <length> icon-sm: 14px;
+    in-out property <length> icon-md: 16px;
+    in-out property <length> icon-lg: 17px;
+
+    // Active size-tier dimensions (updated from Rust size-options registry)
+    in-out property <length> key-height: 48px;
+    in-out property <length> window-width: 720px;
+}

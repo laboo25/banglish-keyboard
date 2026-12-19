@@ -1,0 +1,124 @@
+import { BornoTheme, ThemeOption, SizeOption, OpacityOption } from "styles/theme.slint";
+export { BornoTheme, ThemeOption, SizeOption, OpacityOption }
+import { DragHandle } from "components/drag_handle.slint";
+import { SuggestionBar } from "components/suggestion_bar.slint";
+import { OptionsPanel } from "components/options_panel.slint";
+import { EmojiPanel } from "components/emoji_panel.slint";
+import { KeyGrid } from "components/key_rows.slint";
+
+// Main headless, frameless, always-on-top floating Bangla touch keyboard window.
+// Every color, radius, spacing, theme option, size tier, and opacity step comes from BornoTheme.
+export component MainWindow inherits Window {
+    title: "BornoBoard";
+    no-frame: true;
+    always-on-top: true;
+    preferred-width: BornoTheme.window-width;
+    preferred-height: root.options-open ? BornoTheme.window-height-options : BornoTheme.window-height-base;
+    background: transparent;
+
+    in-out property <string> app-version: BornoTheme.version;
+    in-out property <string> active-layout: "bn-phonetic";
+    in-out property <string> composing-text: "";
+    in-out property <string> composing-raw: "";
+    in-out property <[string]> suggestions: [];
+    in-out property <bool> sound-on: true;
+    in-out property <bool> docked: true;
+    in-out property <bool> options-open: false;
+    in-out property <bool> shifted: false;
+
+    callback drag-requested();
+    callback dock-toggled();
+    callback sound-toggled();
+    callback theme-selected(string);
+    callback opacity-changed(float);
+    callback size-changed(string);
+    callback key-pressed(string);
+    callback control-pressed(string);
+    callback suggestion-picked(string);
+    callback layout-changed(string);
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: BornoTheme.radius-window;
+        background: BornoTheme.surface-bg;
+        border-width: 1px;
+        border-color: BornoTheme.border;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: BornoTheme.window-shadow;
+
+        VerticalLayout {
+            padding: BornoTheme.space-sm;
+            spacing: BornoTheme.space-xs;
+
+            DragHandle {
+                version: root.app-version;
+                sound-on: root.sound-on;
+                docked: root.docked;
+                options-open: root.options-open;
+                layout-label: root.active-layout == "bn-phonetic" ? "অভ্র"
+                    : root.active-layout == "bn-fixed" ? "কখ"
+                    : root.active-layout == "bn-symbols" ? "?১২৩"
+                    : root.active-layout == "emoji" ? "ইমোজি"
+                    : "EN";
+                drag-requested => { root.drag-requested(); }
+                dock-toggled => {
+                    root.docked = !root.docked;
+                    root.dock-toggled();
+                }
+                sound-toggled => {
+                    root.sound-on = !root.sound-on;
+                    root.sound-toggled();
+                }
+                options-toggled => { root.options-open = !root.options-open; }
+                close-requested => { root.control-pressed("close"); }
+            }
+
+            if root.options-open : OptionsPanel {
+                theme-selected(id) => { root.theme-selected(id); }
+                opacity-changed(v) => { root.opacity-changed(v); }
+                size-changed(s) => { root.size-changed(s); }
+            }
+
+            if root.active-layout != "emoji" : SuggestionBar {
+                suggestions: root.suggestions;
+                composing-text: root.composing-text;
+                composing-raw: root.composing-raw;
+                active-layout: root.active-layout;
+                suggestion-picked(w) => { root.suggestion-picked(w); }
+                switch-layout(next) => {
+                    root.active-layout = next;
+                    root.shifted = false;
+                    root.layout-changed(next);
+                }
+            }
+
+            if root.active-layout == "emoji" : EmojiPanel {
+                pick(val) => { root.key-pressed(val); }
+                back => {
+                    root.active-layout = "bn-phonetic";
+                    root.layout-changed("bn-phonetic");
+                }
+            }
+
+            if root.active-layout != "emoji" : KeyGrid {
+                active-layout: root.active-layout;
+                shifted: root.shifted;
+                key-pressed(ch) => {
+                    root.key-pressed(ch);
+                    if root.shifted {
+                        root.shifted = false;
+                    }
+                }
+                control-pressed(act) => { root.control-pressed(act); }
+                shift-toggled => { root.shifted = !root.shifted; }
+                switch-layout(next) => {
+                    root.active-layout = next;
+                    root.shifted = false;
+                    root.layout-changed(next);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,97 @@
+import { BornoTheme } from "../styles/theme.slint";
+import { IconGlyph } from "icon_glyph.slint";
+import { ToolbarIconButton } from "toolbar_icon_button.slint";
+
+// Headless movable drag strip using BornoTheme variables and reusable ToolbarIconButton.
+export component DragHandle inherits Rectangle {
+    in property <string> version: BornoTheme.version;
+    in property <bool> sound-on: true;
+    in property <bool> docked: true;
+    in property <bool> options-open: false;
+    in property <string> layout-label: "অভ্র";
+
+    callback drag-requested();
+    callback dock-toggled();
+    callback sound-toggled();
+    callback options-toggled();
+    callback close-requested();
+
+    height: BornoTheme.toolbar-height;
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: BornoTheme.space-sm;
+        padding-right: BornoTheme.space-xs;
+        spacing: BornoTheme.space-sm;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: BornoTheme.key-gap;
+            alignment: start;
+
+            Text {
+                text: "বর্ণবোর্ড";
+                font-size: BornoTheme.font-size-sm;
+                font-weight: 600;
+                font-family: BornoTheme.font-bn;
+                color: BornoTheme.ink;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "v" + root.version + " · " + root.layout-label;
+                font-size: BornoTheme.font-size-xs;
+                font-family: BornoTheme.font-ui;
+                color: BornoTheme.muted-ink;
+                vertical-alignment: center;
+            }
+        }
+
+        drag-area := TouchArea {
+            horizontal-stretch: 1;
+            mouse-cursor: grab;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    root.drag-requested();
+                }
+            }
+
+            Rectangle {
+                border-radius: BornoTheme.radius-sm;
+                background: drag-area.has-hover ? BornoTheme.hover-tint : transparent;
+
+                IconGlyph {
+                    name: "grip";
+                    icon-size: BornoTheme.icon-md;
+                    icon-color: drag-area.pressed ? BornoTheme.accent : BornoTheme.muted-ink;
+                    opacity: drag-area.pressed ? 1.0 : 0.6;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: end;
+
+            ToolbarIconButton {
+                icon: root.docked ? "anchor" : "move";
+                clicked => { root.dock-toggled(); }
+            }
+            ToolbarIconButton {
+                icon: root.sound-on ? "volume" : "volume-off";
+                icon-color: root.sound-on ? BornoTheme.ink : BornoTheme.muted-ink;
+                clicked => { root.sound-toggled(); }
+            }
+            ToolbarIconButton {
+                icon: "palette";
+                icon-color: root.options-open ? BornoTheme.accent : BornoTheme.ink;
+                clicked => { root.options-toggled(); }
+            }
+            ToolbarIconButton {
+                icon: root.docked ? "minimize" : "close";
+                clicked => { root.close-requested(); }
+            }
+        }
+    }
+}

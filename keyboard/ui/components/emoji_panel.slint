@@ -1,0 +1,58 @@
+import { BornoTheme } from "../styles/theme.slint";
+import { KeyButton } from "key_button.slint";
+
+// Emoji & quick Bangla phrase picker matching EmojiPanel.tsx.
+export component EmojiPanel inherits VerticalLayout {
+    callback pick(string);
+    callback back();
+
+    spacing: BornoTheme.key-gap;
+    padding-left: BornoTheme.space-xs;
+    padding-right: BornoTheme.space-xs;
+    padding-bottom: BornoTheme.space-xs;
+
+    // Quick Bangla phrase row
+    HorizontalLayout {
+        spacing: BornoTheme.key-gap;
+        for phrase in [
+            "ধন্যবাদ!",
+            "কেমন আছেন?",
+            "আমি ভালো আছি।",
+            "শুভ সকাল!",
+            "বাংলা আমার ভাষা।",
+        ] : KeyButton {
+            label: phrase;
+            is-space: true;
+            show-popup: false;
+            key-height: 32px;
+            pressed => { root.pick(phrase + " "); }
+        }
+    }
+
+    // 8 x 3 Emoji grid matching EMOJI_REGISTRY
+    for row in [
+        ["😊", "❤️", "🙏", "👍", "🎉", "😂", "🥰", "🌟"],
+        ["✨", "🔥", "🇧🇩", "🌸", "☕", "📚", "💻", "⌨️"],
+        ["🎶", "🌈", "😎", "🤝", "💡", "🚀", "🕊️", "🌺"],
+    ] : HorizontalLayout {
+        spacing: 6px;
+        for emoji in row : KeyButton {
+            label: emoji;
+            show-popup: false;
+            key-height: 44px;
+            pressed => { root.pick(emoji); }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        KeyButton {
+            label: "Back to Keys";
+            is-modifier: true;
+            horizontal-stretch: 0;
+            width: 112px;
+            key-height: 34px;
+            pressed => { root.back(); }
+        }
+    }
+}

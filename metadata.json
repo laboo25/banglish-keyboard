@@ -1,0 +1,6 @@
+{
+  "name": "BornoBoard — Bangla Floating Keyboard",
+  "description": "Headless movable Windows Bangla touch and mouse keyboard built with Rust and Slint, with an interactive browser simulation workbench.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

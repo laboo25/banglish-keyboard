@@ -1,0 +1,27 @@
+import { BornoTheme } from "../styles/theme.slint";
+import { IconGlyph } from "icon_glyph.slint";
+
+// Reusable toolbar icon button used across DragHandle (no duplicated button styling).
+export component ToolbarIconButton inherits Rectangle {
+    in property <string> icon: "";
+    in property <color> icon-color: BornoTheme.ink;
+    callback clicked();
+
+    width: BornoTheme.toolbar-btn-size;
+    height: BornoTheme.toolbar-btn-size;
+    border-radius: BornoTheme.radius-sm;
+    background: touch.has-hover ? BornoTheme.hover-tint-strong : transparent;
+
+    IconGlyph {
+        name: root.icon;
+        icon-size: BornoTheme.icon-sm;
+        icon-color: root.icon-color;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

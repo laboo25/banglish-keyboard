@@ -1,0 +1,113 @@
+import { BornoTheme } from "../styles/theme.slint";
+
+// Gboard-style candidate suggestion strip driven strictly by BornoTheme variables.
+export component SuggestionBar inherits Rectangle {
+    in property <[string]> suggestions: [];
+    in property <string> composing-text: "";
+    in property <string> composing-raw: "";
+    in property <string> active-layout: "bn-phonetic";
+
+    callback suggestion-picked(string);
+    callback switch-layout(string);
+
+    height: BornoTheme.suggestion-height;
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: BornoTheme.space-sm;
+        padding-right: BornoTheme.space-sm;
+        spacing: BornoTheme.key-gap;
+
+        if composing-text != "" : Rectangle {
+            min-width: 72px;
+            border-radius: BornoTheme.radius-md;
+            background: BornoTheme.accent.transparentize(0.86);
+            HorizontalLayout {
+                padding-left: BornoTheme.space-sm;
+                padding-right: BornoTheme.space-sm;
+                spacing: BornoTheme.key-gap;
+                Text {
+                    text: root.composing-text;
+                    font-size: BornoTheme.font-size-modifier + 1px;
+                    font-weight: 600;
+                    font-family: BornoTheme.font-bn;
+                    color: BornoTheme.accent;
+                    vertical-alignment: center;
+                }
+                if root.composing-raw != "" : Text {
+                    text: root.composing-raw;
+                    font-size: BornoTheme.font-size-hint;
+                    color: BornoTheme.accent.transparentize(0.3);
+                    vertical-alignment: center;
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.suggestion-picked(root.composing-text); }
+            }
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: BornoTheme.space-xs;
+
+            for word in root.suggestions : Rectangle {
+                horizontal-stretch: 1;
+                height: BornoTheme.suggestion-item-height;
+                border-radius: BornoTheme.radius-md;
+                background: item-touch.has-hover ? BornoTheme.hover-tint-strong : transparent;
+
+                Text {
+                    text: word;
+                    font-size: BornoTheme.font-size-suggestion;
+                    font-weight: 500;
+                    font-family: BornoTheme.font-bn;
+                    color: BornoTheme.ink;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                item-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.suggestion-picked(word); }
+                }
+            }
+        }
+
+        Rectangle {
+            width: 44px;
+            height: BornoTheme.suggestion-item-height;
+            border-radius: BornoTheme.radius-md;
+            background: mode-touch.pressed || mode-touch.has-hover
+                ? BornoTheme.key-pressed-bg
+                : BornoTheme.modifier-bg;
+            border-width: 1px;
+            border-color: BornoTheme.border;
+            drop-shadow-offset-y: 1px;
+            drop-shadow-blur: 1px;
+            drop-shadow-color: BornoTheme.key-shadow;
+
+            Text {
+                text: active-layout == "bn-phonetic" ? "কখ" : active-layout == "bn-fixed" ? "EN" : "অভ্র";
+                font-size: BornoTheme.font-size-sm;
+                font-weight: 600;
+                font-family: BornoTheme.font-bn;
+                color: BornoTheme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            mode-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if active-layout == "bn-phonetic" {
+                        root.switch-layout("bn-fixed");
+                    } else if active-layout == "bn-fixed" {
+                        root.switch-layout("en-qwerty");
+                    } else {
+                        root.switch-layout("bn-phonetic");
+                    }
+                }
+            }
+        }
+    }
+}

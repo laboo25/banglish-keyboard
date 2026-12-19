@@ -1,0 +1,163 @@
+name: Cargo Build & Auto Release (Windows)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "keyboard/**"
+      - "version.json"
+      - ".github/workflows/cargo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bornoboard-cargo-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_DIR: keyboard
+  MANIFEST_PATH: keyboard/Cargo.toml
+  TARGET: x86_64-pc-windows-msvc
+  BINARY_NAME: bornoboard.exe
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Build BornoBoard (Rust + Slint)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify project structure and paths
+        shell: pwsh
+        run: |
+          $required = @(
+            "version.json",
+            "$env:MANIFEST_PATH",
+            "$env:APP_DIR/build.rs",
+            "$env:APP_DIR/src/main.rs",
+            "$env:APP_DIR/ui/main.slint",
+            "$env:APP_DIR/config/themes.json"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file)) {
+              throw "Missing required project file: $file"
+            }
+          }
+          Write-Host "Verified project structure under '$env:APP_DIR/'."
+
+      - name: Read version and release metadata from version.json
+        id: meta
+        shell: pwsh
+        run: |
+          $json = Get-Content "version.json" -Raw | ConvertFrom-Json
+          $ver = $json.version
+          $channel = "$($json.channel)".ToLower()
+          $isPrerelease = if ($channel -eq "stable") { "false" } else { "true" }
+          $tag = "v$ver"
+          $exeName = "BornoBoard-v$ver-windows-x64.exe"
+          $zipName = "BornoBoard-v$ver-windows-x64.zip"
+
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "channel=$channel" >> $env:GITHUB_OUTPUT
+          "prerelease=$isPrerelease" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "exe_name=$exeName" >> $env:GITHUB_OUTPUT
+          "zip_name=$zipName" >> $env:GITHUB_OUTPUT
+          Write-Host "Metadata -> tag=$tag channel=$channel prerelease=$isPrerelease artifact=$exeName"
+
+      - name: Verify keyboard/Cargo.toml version matches version.json
+        shell: pwsh
+        run: |
+          $expected = "${{ steps.meta.outputs.version }}"
+          $cargoRaw = Get-Content "$env:MANIFEST_PATH" -Raw
+          if ($cargoRaw -notmatch '(?ms)^\[package\].*?^\s*version\s*=\s*"([^"]+)"') {
+            throw "Could not parse [package] version in $env:MANIFEST_PATH"
+          }
+          $actual = $Matches[1]
+          if ($actual -ne $expected) {
+            throw "Version mismatch: $env:MANIFEST_PATH has '$actual' but version.json has '$expected'"
+          }
+          Write-Host "Version check passed: $actual"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo registry and keyboard/target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "keyboard -> target"
+
+      - name: Cargo check (keyboard/)
+        run: cargo check --manifest-path ${{ env.MANIFEST_PATH }} --target ${{ env.TARGET }}
+
+      - name: Cargo build release (keyboard/)
+        run: cargo build --release --manifest-path ${{ env.MANIFEST_PATH }} --target ${{ env.TARGET }}
+
+      - name: Package versioned executable, zip archive, and SHA256
+        shell: pwsh
+        run: |
+          $outDir = "dist-release"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $exeSrc = "$env:APP_DIR/target/$env:TARGET/release/$env:BINARY_NAME"
+          if (-not (Test-Path $exeSrc)) {
+            throw "Build succeeded but binary not found at: $exeSrc"
+          }
+
+          $exeDst = "$outDir/${{ steps.meta.outputs.exe_name }}"
+          $zipDst = "$outDir/${{ steps.meta.outputs.zip_name }}"
+          $sumDst = "$outDir/SHA256SUMS.txt"
+
+          Copy-Item $exeSrc $exeDst -Force
+
+          $bundle = @($exeDst)
+          foreach ($extra in @("$env:APP_DIR/README.md", "$env:APP_DIR/config/themes.json", "theme.MD")) {
+            if (Test-Path $extra) { $bundle += $extra }
+          }
+          Compress-Archive -Path $bundle -DestinationPath $zipDst -Force
+
+          $exeHash = (Get-FileHash $exeDst -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash $zipDst -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$exeHash  ${{ steps.meta.outputs.exe_name }}"
+            "$zipHash  ${{ steps.meta.outputs.zip_name }}"
+          ) | Set-Content -Path $sumDst -Encoding UTF8
+
+          Write-Host "Packaged artifacts:"
+          Get-ChildItem $outDir | Format-Table Name, Length
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BornoBoard-v${{ steps.meta.outputs.version }}-windows-x64
+          path: dist-release/*
+          if-no-files-found: error
+
+      - name: Auto-publish GitHub Release on build success
+        if: success() && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: BornoBoard ${{ steps.meta.outputs.tag }} (${{ steps.meta.outputs.channel }})
+          generate_release_notes: true
+          make_latest: true
+          draft: false
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          files: |
+            dist-release/${{ steps.meta.outputs.exe_name }}
+            dist-release/${{ steps.meta.outputs.zip_name }}
+            dist-release/SHA256SUMS.txt
