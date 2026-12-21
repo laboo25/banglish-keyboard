@@ -1,9 +1,9 @@
 ; BornoBoard Windows Installer Script (Inno Setup 6 — Free & Open Source)
 ; Build locally or via GitHub Actions (.github/workflows/cargo.yml):
-;   ISCC.exe /DAppVersion=0.7.1 /DSourceExe="C:\path\to\bornoboard.exe" /O"dist-release" keyboard\installer\bornoboard.iss
+;   ISCC.exe /DAppVersion=0.7.2 /DSourceExe="C:\path\to\bornoboard.exe" /O"dist-release" keyboard\installer\bornoboard.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.7.1"
+  #define AppVersion "0.7.2"
 #endif
 
 #ifndef SourceExe

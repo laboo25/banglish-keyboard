@@ -186,6 +186,7 @@ mod win32 {
             let target = LAST_TARGET_HWND.load(Ordering::Acquire) as HWND;
             if !target.is_null() && unsafe { IsWindow(target) != 0 } {
                 unsafe { SetForegroundWindow(target) };
+                std::thread::sleep(std::time::Duration::from_millis(12));
             }
         }
     }

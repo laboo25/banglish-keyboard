@@ -70,6 +70,7 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let bridge = Rc::clone(&bridge); let registry = Rc::clone(&registry);
         let app_weak = app.as_weak(); let cached_suggestions = Rc::clone(&cached_suggestions);
+        let plain_word = Rc::clone(&plain_word);
         guard_timer.start(
             slint::TimerMode::Repeated,
             std::time::Duration::from_millis(120),
@@ -96,8 +97,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 bridge.configure_floating_window("BornoBoard");
                 if bridge.remember_foreground_target() {
                     let mut reg = registry.borrow_mut();
-                    if !reg.engine.raw_buffer().is_empty() {
-                        reg.engine.finalize_live();
+                    let had_plain = !plain_word.borrow().is_empty();
+                    plain_word.borrow_mut().clear();
+                    if !reg.engine.raw_buffer().is_empty() || had_plain {
+                        reg.engine.clear();
                         if let Some(win) = app_weak.upgrade() {
                             win.set_composing_text(SharedString::from(""));
                             win.set_composing_raw(SharedString::from(""));
@@ -208,8 +211,10 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let registry = Rc::clone(&registry); let bridge = Rc::clone(&bridge);
         let app_weak = app.as_weak(); let cached_suggestions = Rc::clone(&cached_suggestions);
+        let plain_word = Rc::clone(&plain_word);
         app.on_live_typing_toggled(move |enabled| {
             let mut reg = registry.borrow_mut();
+            plain_word.borrow_mut().clear();
             if !enabled {
                 reg.engine.finalize_live();
             } else {
@@ -360,22 +365,23 @@ fn main() -> Result<(), slint::PlatformError> {
         let app_weak = app.as_weak(); let cached_suggestions = Rc::clone(&cached_suggestions);
         let sound_on = Rc::clone(&sound_enabled); let plain_word = Rc::clone(&plain_word);
         app.on_suggestion_picked(move |word| {
+            let clean = word.trim();
+            if clean.is_empty() { return; }
             if *sound_on.borrow() { platform::windows_sound::play_key_click(false); }
             let mut reg = registry.borrow_mut();
             let active_plain = std::mem::take(&mut *plain_word.borrow_mut());
             let live = app_weak.upgrade().map(|w| w.get_live_typing()).unwrap_or(true);
             if !active_plain.is_empty() {
-                let backspaces = active_plain.chars().count();
-                reg.engine.clear();
-                reg.engine.record_word(&word);
-                bridge.replace_text(backspaces, &format!("{word} "));
+                let target = format!("{clean} ");
+                let (backspaces, insert) = registry::bangla_engine::compute_live_diff(&active_plain, &target);
+                reg.engine.clear(); reg.engine.record_word(clean);
+                bridge.replace_text(backspaces, insert);
             } else if live {
-                let (backspaces, insert) = reg.engine.pick_live(&word);
+                let (backspaces, insert) = reg.engine.pick_live(clean);
                 bridge.replace_text(backspaces, &insert);
             } else {
-                reg.engine.clear();
-                reg.engine.record_word(&word);
-                bridge.send_text(&format!("{word} "));
+                reg.engine.clear(); reg.engine.record_word(clean);
+                bridge.send_text(&format!("{clean} "));
             }
             reg.persist_state();
             if let Some(win) = app_weak.upgrade() {
@@ -531,15 +537,13 @@ fn refresh_suggestions_with_plain(
     } else {
         reg.engine.suggestions_for_plain(plain_word, &layout)
     };
-    let items: Vec<SuggestionItem> = list
-        .into_iter()
+    let items: Vec<SuggestionItem> = list.into_iter()
+        .filter(|w| composing.is_empty() || w.as_str() != composing.as_str())
         .map(|w| SuggestionItem { in_dict: reg.engine.is_in_dictionary(&w), word: SharedString::from(w) })
         .collect();
     let top: Vec<SuggestionItem> = items.iter().take(4).cloned().collect();
     app.set_has_more_suggestions(items.len() > 4);
     app.set_top_suggestions(ModelRc::new(VecModel::from(top)));
-    if app.get_suggestions_expanded() {
-        app.set_suggestions(ModelRc::new(VecModel::from(items.clone())));
-    }
+    if app.get_suggestions_expanded() { app.set_suggestions(ModelRc::new(VecModel::from(items.clone()))); }
     *cache.borrow_mut() = items;
 }

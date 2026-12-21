@@ -66,14 +66,20 @@ impl BanglaEngine {
         Some((backspaces, insert_owned))
     }
 
-    /// Replaces the currently emitted live word with the picked suggestion plus a trailing space.
+    /// Replaces the currently emitted live word with the picked suggestion plus a single trailing space.
     pub fn pick_live(&mut self, word: &str) -> (usize, String) {
-        let target = format!("{word} ");
+        let clean = word.trim();
+        if clean.is_empty() {
+            self.buffer.clear();
+            self.emitted.clear();
+            return (0, String::new());
+        }
+        let target = format!("{clean} ");
         let (backspaces, insert) = compute_live_diff(&self.emitted, &target);
         let insert_owned = insert.to_string();
         self.buffer.clear();
         self.emitted.clear();
-        self.record_word(word);
+        self.record_word(clean);
         (backspaces, insert_owned)
     }
 
@@ -204,10 +210,10 @@ impl BanglaEngine {
     }
 
     /// Suggestions for Fixed Bangla (`bn-fixed`) and English (`en-qwerty`) while typing `plain_word`.
-    /// Prioritizes most-used recent words -> user custom dict -> embedded BN or EN dictionary.
+    /// Stays empty when idle (Gboard behavior); once typing starts, ranks most-used -> user dict -> BN/EN dict.
     pub fn suggestions_for_plain(&self, plain_word: &str, layout: &str) -> Vec<String> {
         if plain_word.is_empty() {
-            return self.recent_ranked().into_iter().take(5).map(|r| r.word.clone()).collect();
+            return Vec::new();
         }
         let is_ascii = plain_word.is_ascii();
         let lower = plain_word.to_lowercase();
@@ -252,10 +258,10 @@ impl BanglaEngine {
         results
     }
 
-    /// Suggestions for Avro (`bn-phonetic`) or idle recents across all layouts.
+    /// Suggestions for Avro (`bn-phonetic`). Stays empty when idle until typing begins (Gboard behavior).
     pub fn suggestions(&self) -> Vec<String> {
         if self.buffer.is_empty() {
-            return self.recent_ranked().into_iter().take(5).map(|r| r.word.clone()).collect();
+            return Vec::new();
         }
         let lower = self.buffer.to_lowercase();
         let skel = phonetic_skeleton(&lower);
@@ -387,6 +393,8 @@ mod tests {
         let mut engine = BanglaEngine::new();
         engine.record_word("help");
         engine.record_word("help");
+        assert!(engine.suggestions().is_empty());
+        assert!(engine.suggestions_for_plain("", "en-qwerty").is_empty());
         let en = engine.suggestions_for_plain("he", "en-qwerty");
         assert_eq!(en[0], "help");
         assert!(en.iter().any(|w| w == "hello"));

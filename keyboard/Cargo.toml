@@ -1,6 +1,6 @@
 [package]
 name = "bornoboard"
-version = "0.7.1"
+version = "0.7.2"
 edition = "2021"
 authors = ["BornoBoard Contributors"]
 description = "Headless floating Bangla touch & mouse keyboard for Windows built with Rust and Slint"
