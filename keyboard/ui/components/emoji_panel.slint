@@ -1,58 +1,169 @@
 import { BornoTheme } from "../styles/theme.slint";
-import { KeyButton } from "key_button.slint";
 
-// Emoji & quick Bangla phrase picker matching EmojiPanel.tsx.
-export component EmojiPanel inherits VerticalLayout {
+// Fixed-height Emoji & quick Bangla phrase picker.
+// Wraps phrases in a horizontal Flickable and emojis in a vertical Flickable so tab data
+// can grow or shrink freely without ever changing the floating window size.
+export component EmojiPanel inherits Rectangle {
     callback pick(string);
     callback back();
 
-    spacing: BornoTheme.key-gap;
-    padding-left: BornoTheme.space-xs;
-    padding-right: BornoTheme.space-xs;
-    padding-bottom: BornoTheme.space-xs;
+    private property <length> tile-h: min(48px, max(38px, BornoTheme.key-height - 2px));
 
-    // Quick Bangla phrase row
-    HorizontalLayout {
+    clip: true;
+    background: transparent;
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
         spacing: BornoTheme.key-gap;
-        for phrase in [
-            "ধন্যবাদ!",
-            "কেমন আছেন?",
-            "আমি ভালো আছি।",
-            "শুভ সকাল!",
-            "বাংলা আমার ভাষা।",
-        ] : KeyButton {
-            label: phrase;
-            is-space: true;
-            show-popup: false;
-            key-height: 32px;
-            pressed => { root.pick(phrase + " "); }
-        }
-    }
+        padding-left: BornoTheme.space-xs;
+        padding-right: BornoTheme.space-xs;
+        padding-bottom: BornoTheme.space-xs;
 
-    // 8 x 3 Emoji grid matching EMOJI_REGISTRY
-    for row in [
-        ["😊", "❤️", "🙏", "👍", "🎉", "😂", "🥰", "🌟"],
-        ["✨", "🔥", "🇧🇩", "🌸", "☕", "📚", "💻", "⌨️"],
-        ["🎶", "🌈", "😎", "🤝", "💡", "🚀", "🕊️", "🌺"],
-    ] : HorizontalLayout {
-        spacing: 6px;
-        for emoji in row : KeyButton {
-            label: emoji;
-            show-popup: false;
-            key-height: 44px;
-            pressed => { root.pick(emoji); }
-        }
-    }
+        // Horizontally scrollable quick Bangla phrases (zero clipping at 436px compact width)
+        Flickable {
+            height: 32px;
+            viewport-height: self.height;
 
-    HorizontalLayout {
-        alignment: end;
-        KeyButton {
-            label: "Back to Keys";
-            is-modifier: true;
-            horizontal-stretch: 0;
-            width: 112px;
-            key-height: 34px;
-            pressed => { root.back(); }
+            HorizontalLayout {
+                spacing: BornoTheme.key-gap;
+                padding-right: BornoTheme.space-xs;
+                alignment: start;
+
+                for phrase in [
+                    "ধন্যবাদ!",
+                    "কেমন আছেন?",
+                    "আমি ভালো আছি।",
+                    "শুভ সকাল!",
+                    "বাংলা আমার ভাষা।",
+                ] : Rectangle {
+                    height: 30px;
+                    min-width: 68px;
+                    border-radius: BornoTheme.radius-md;
+                    background: p-touch.pressed ? BornoTheme.key-pressed-bg : BornoTheme.key-bg;
+                    border-width: 1px;
+                    border-color: p-touch.pressed ? BornoTheme.accent.transparentize(0.58) : BornoTheme.border;
+                    animate background { duration: 60ms; }
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        border-radius: parent.border-radius;
+                        background: p-touch.has-hover && !p-touch.pressed ? BornoTheme.hover-tint : transparent;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: phrase;
+                            font-size: BornoTheme.font-size-modifier;
+                            font-weight: 500;
+                            font-family: BornoTheme.font-bn;
+                            color: BornoTheme.ink;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    p-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.pick(phrase + " "); }
+                    }
+                }
+            }
+        }
+
+        // Scrollable 8-column Emoji grid filling the exact remaining fixed height
+        Flickable {
+            vertical-stretch: 1;
+            viewport-width: self.width;
+
+            VerticalLayout {
+                width: parent.width;
+                spacing: BornoTheme.key-gap;
+
+                for row in [
+                    ["😊", "❤️", "🙏", "👍", "🎉", "😂", "🥰", "🌟"],
+                    ["✨", "🔥", "🇧🇩", "🌸", "☕", "📚", "💻", "⌨️"],
+                    ["🎶", "🌈", "😎", "🤝", "💡", "🚀", "🕊️", "🌺"],
+                ] : HorizontalLayout {
+                    spacing: BornoTheme.key-gap;
+                    for emoji in row : Rectangle {
+                        horizontal-stretch: 1;
+                        height: root.tile-h;
+                        border-radius: BornoTheme.radius-md;
+                        background: e-touch.pressed ? BornoTheme.key-pressed-bg : BornoTheme.key-bg;
+                        border-width: 1px;
+                        border-color: e-touch.pressed ? BornoTheme.accent.transparentize(0.58) : BornoTheme.border;
+                        drop-shadow-offset-y: 1px;
+                        drop-shadow-blur: 1px;
+                        drop-shadow-color: e-touch.pressed ? transparent : BornoTheme.key-shadow;
+                        animate background { duration: 60ms; }
+                        animate border-color { duration: 60ms; }
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: parent.height;
+                            border-radius: parent.border-radius;
+                            background: e-touch.has-hover && !e-touch.pressed ? BornoTheme.hover-tint : transparent;
+                        }
+
+                        Text {
+                            text: emoji;
+                            font-size: 20px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        e-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.pick(emoji); }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            height: 32px;
+            alignment: end;
+            Rectangle {
+                width: 112px;
+                height: 32px;
+                border-radius: BornoTheme.radius-md;
+                background: b-touch.pressed ? BornoTheme.key-pressed-bg : BornoTheme.modifier-bg;
+                border-width: 1px;
+                border-color: b-touch.pressed ? BornoTheme.accent.transparentize(0.58) : BornoTheme.border;
+                animate background { duration: 60ms; }
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    border-radius: parent.border-radius;
+                    background: b-touch.has-hover && !b-touch.pressed ? BornoTheme.hover-tint : transparent;
+                }
+
+                Text {
+                    text: "Back to Keys";
+                    font-size: BornoTheme.font-size-modifier;
+                    font-weight: 600;
+                    font-family: BornoTheme.font-ui;
+                    color: BornoTheme.ink;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                b-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.back(); }
+                }
+            }
         }
     }
 }

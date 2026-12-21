@@ -1,11 +1,11 @@
 {
   "name": "BornoBoard",
   "banglaName": "বর্ণবোর্ড",
-  "version": "0.1.11",
-  "channel": "alpha",
-  "phase": "Alpha Complete — Ready for Beta",
+  "version": "0.7.1",
+  "channel": "beta",
+  "phase": "Beta — Feature 6: Touch Pro Typing & Smart Avro Phonetic Engine",
   "artifactPrefix": "BornoBoard-windows-x64",
-  "releaseSetup": "BornoBoard-v0.1.11-Setup.exe",
-  "releaseArtifact": "BornoBoard-v0.1.11-windows-x64.exe",
-  "releaseArchive": "BornoBoard-v0.1.11-windows-x64.zip"
+  "releaseSetup": "BornoBoard-v0.7.1-Setup.exe",
+  "releaseArtifact": "BornoBoard-v0.7.1-windows-x64.exe",
+  "releaseArchive": "BornoBoard-v0.7.1-windows-x64.zip"
 }

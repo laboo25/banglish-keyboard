@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 /// Single-source-of-truth config embedded from `keyboard/config/themes.json`.
 const THEMES_CONFIG_JSON: &str = include_str!("../../config/themes.json");
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeToken {
     pub id: String,
@@ -15,6 +15,7 @@ pub struct ThemeToken {
     pub modifier_bg: String,
     pub accent: String,
     pub accent_ink: String,
+    pub warn: String,
     pub ink: String,
     pub muted_ink: String,
     pub border: String,
@@ -25,7 +26,7 @@ pub struct ThemeToken {
     pub window_shadow: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SizeTier {
     pub id: String,
@@ -34,13 +35,13 @@ pub struct SizeTier {
     pub key_height: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct OpacityStep {
     pub value: f32,
     pub label: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesignTokens {
     pub font_ui: String,
@@ -76,7 +77,7 @@ pub struct DesignTokens {
     pub font_size_hint: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeRegistry {
     pub default_theme: String,

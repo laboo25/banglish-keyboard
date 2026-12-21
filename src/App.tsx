@@ -3,6 +3,7 @@ import { Sun, Moon } from "lucide-react";
 import { FloatingKeyboard, type KeyboardSize } from "./simulation/components/FloatingKeyboard";
 import { TargetEditorWindow } from "./simulation/components/TargetEditorWindow";
 import { SourceInspector } from "./simulation/components/SourceInspector";
+import type { DockZone } from "./simulation/registry/dockRegistry";
 import { KEYBOARD_LAYOUTS, type LayoutId } from "./simulation/registry/layoutRegistry";
 import { loadSimulatorState, saveSimulatorState } from "./simulation/registry/stateStore";
 import type { KeyboardThemeId } from "./simulation/registry/themeRegistry";
@@ -12,6 +13,7 @@ const DESKTOP_WALLPAPER = "/src/assets/images/windows_desktop_backdrop_179768632
 
 export default function App() {
   const desktopRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const initialState = useRef(loadSimulatorState()).current;
   const [darkDesktop, setDarkDesktop] = useState(initialState.darkDesktop);
 
@@ -27,7 +29,9 @@ export default function App() {
   const [size, setSize] = useState<KeyboardSize>(initialState.size);
   const [opacity, setOpacity] = useState(initialState.opacity);
   const [soundOn, setSoundOn] = useState(initialState.soundOn);
+  const [liveTyping, setLiveTyping] = useState(initialState.liveTyping);
   const [docked, setDocked] = useState(initialState.docked);
+  const [dockZone, setDockZone] = useState<DockZone>(initialState.dockZone);
   const [pos, setPos] = useState(initialState.pos);
   const [lastEvent, setLastEvent] = useState("Ready");
 
@@ -46,12 +50,14 @@ export default function App() {
       size,
       opacity,
       soundOn,
+      liveTyping,
       layout: savedLayout,
       docked,
+      dockZone,
       pos,
       darkDesktop,
     });
-  }, [themeId, size, opacity, soundOn, savedLayout, docked, pos, darkDesktop]);
+  }, [themeId, size, opacity, soundOn, liveTyping, savedLayout, docked, dockZone, pos, darkDesktop]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkDesktop);
@@ -60,6 +66,88 @@ export default function App() {
   const openInspector = (tab: "source" | "docs" | "release") => {
     setInspectorTab(tab);
     setInspectorOpen(true);
+  };
+
+  const applyEditAtCaret = (backspaces: number, insert: string) => {
+    const el = editorRef.current;
+    setTypedText((prev) => {
+      if (!el) {
+        const base = backspaces > 0 ? Array.from(prev).slice(0, -backspaces).join("") : prev;
+        return base + insert;
+      }
+      const start = el.selectionStart ?? prev.length;
+      const end = el.selectionEnd ?? start;
+      const before = prev.slice(0, start);
+      const after = prev.slice(end);
+      const trimmedBefore =
+        backspaces > 0 && start === end ? Array.from(before).slice(0, -backspaces).join("") : before;
+      const next = trimmedBefore + insert + after;
+      const nextPos = trimmedBefore.length + insert.length;
+      window.requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+      });
+      return next;
+    });
+  };
+
+  const graphemeBounds = (text: string): number[] => {
+    const bounds: number[] = [0];
+    if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+      const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      for (const part of seg.segment(text)) {
+        bounds.push(part.index + part.segment.length);
+      }
+    } else {
+      let idx = 0;
+      for (const ch of Array.from(text)) {
+        idx += ch.length;
+        bounds.push(idx);
+      }
+    }
+    return bounds;
+  };
+
+  const backspaceGrapheme = () => {
+    const el = editorRef.current;
+    setTypedText((prev) => {
+      if (!el) {
+        const bounds = graphemeBounds(prev);
+        return bounds.length > 1 ? prev.slice(0, bounds[bounds.length - 2]) : prev;
+      }
+      const start = el.selectionStart ?? prev.length;
+      const end = el.selectionEnd ?? start;
+      if (start !== end) {
+        const next = prev.slice(0, start) + prev.slice(end);
+        window.requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(start, start);
+        });
+        return next;
+      }
+      const bounds = graphemeBounds(prev);
+      const cut = [...bounds].reverse().find((b) => b < start) ?? 0;
+      const next = prev.slice(0, cut) + prev.slice(end);
+      window.requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(cut, cut);
+      });
+      return next;
+    });
+  };
+
+  const moveCaret = (direction: "left" | "right") => {
+    const el = editorRef.current;
+    if (!el) return;
+    const text = el.value;
+    const posNow = el.selectionStart ?? text.length;
+    const bounds = graphemeBounds(text);
+    const nextPos =
+      direction === "left"
+        ? ([...bounds].reverse().find((b) => b < posNow) ?? 0)
+        : (bounds.find((b) => b > posNow) ?? text.length);
+    el.focus();
+    el.setSelectionRange(nextPos, nextPos);
   };
 
   const activeLayoutLabel =
@@ -124,7 +212,7 @@ export default function App() {
             onClick={() => openInspector("release")}
             className="cursor-pointer whitespace-nowrap shrink-0 opacity-80 transition-opacity hover:opacity-100 hover:underline underline-offset-4"
           >
-            Alpha v{APP_VERSION.version}
+            {APP_VERSION.channel.charAt(0).toUpperCase() + APP_VERSION.channel.slice(1)} v{APP_VERSION.version}
           </button>
         </nav>
 
@@ -189,6 +277,7 @@ export default function App() {
             onChange={setTypedText}
             lastEvent={lastEvent}
             activeLayoutLabel={activeLayoutLabel}
+            editorRef={editorRef}
           />
         </div>
 
@@ -205,22 +294,19 @@ export default function App() {
           onOpacityChange={setOpacity}
           soundOn={soundOn}
           onSoundChange={setSoundOn}
+          liveTyping={liveTyping}
+          onLiveTypingChange={setLiveTyping}
           docked={docked}
           onDockedChange={setDocked}
+          dockZone={dockZone}
+          onDockZoneChange={setDockZone}
           pos={pos}
           onPosChange={setPos}
           containerRef={desktopRef}
-          onInsertText={(chunk) => setTypedText((prev) => prev + chunk)}
-          onReplaceText={(backspaces, insert) =>
-            setTypedText((prev) => {
-              const base =
-                backspaces > 0 ? Array.from(prev).slice(0, -backspaces).join("") : prev;
-              return base + insert;
-            })
-          }
-          onBackspace={() =>
-            setTypedText((prev) => Array.from(prev).slice(0, -1).join(""))
-          }
+          onInsertText={(chunk) => applyEditAtCaret(0, chunk)}
+          onReplaceText={(backspaces, insert) => applyEditAtCaret(backspaces, insert)}
+          onBackspace={backspaceGrapheme}
+          onCursorMove={moveCaret}
           onHide={() => setKbVisible(false)}
           onLastEvent={setLastEvent}
         />
@@ -242,7 +328,7 @@ export default function App() {
                   ? "bg-black/10 dark:bg-white/14"
                   : "hover:bg-black/6 dark:hover:bg-white/8"
               }`}
-              title="Toggle floating Bangla keyboard"
+              title="Toggle floating Bangla keyboard (Win+Shift+B on Windows)"
             >
               <img
                 src="/bornoboard-icon.png"

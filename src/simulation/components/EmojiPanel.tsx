@@ -3,18 +3,20 @@ import { EMOJI_REGISTRY, QUICK_BANGLA_PHRASES } from "../registry/layoutRegistry
 interface EmojiPanelProps {
   onPick: (value: string) => void;
   onBack: () => void;
+  keyHeight?: number;
 }
 
-export function EmojiPanel({ onPick, onBack }: EmojiPanelProps) {
+export function EmojiPanel({ onPick, onBack, keyHeight = 46 }: EmojiPanelProps) {
+  const tileHeight = Math.min(48, Math.max(38, keyHeight - 2));
   return (
-    <div className="flex flex-col gap-2 px-2 pb-1">
+    <div className="flex flex-col gap-1.5 px-1 pb-1">
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         {QUICK_BANGLA_PHRASES.map((phrase) => (
           <button
             key={phrase}
             type="button"
             onClick={() => onPick(`${phrase} `)}
-            className="kb-key-cap flex h-8 shrink-0 cursor-pointer items-center rounded-lg px-3 font-bn text-[13px] font-medium whitespace-nowrap"
+            className="kb-key-cap flex h-8 shrink-0 cursor-pointer items-center rounded-lg px-2.5 font-bn text-[12px] font-medium whitespace-nowrap"
           >
             {phrase}
           </button>
@@ -26,8 +28,9 @@ export function EmojiPanel({ onPick, onBack }: EmojiPanelProps) {
           <button
             key={emoji}
             type="button"
+            style={{ height: `${tileHeight}px` }}
             onClick={() => onPick(emoji)}
-            className="kb-key-cap flex h-11 cursor-pointer items-center justify-center rounded-lg text-xl"
+            className="kb-key-cap flex cursor-pointer items-center justify-center rounded-lg text-xl"
             aria-label={`Insert ${emoji}`}
           >
             {emoji}

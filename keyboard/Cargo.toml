@@ -1,20 +1,30 @@
 [package]
 name = "bornoboard"
-version = "0.1.11"
+version = "0.7.1"
 edition = "2021"
 authors = ["BornoBoard Contributors"]
 description = "Headless floating Bangla touch & mouse keyboard for Windows built with Rust and Slint"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-slint = "1.9"
+slint = { version = "1.9", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "accessibility",
+] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Graphics_Gdi",
@@ -30,4 +40,5 @@ winresource = "0.1"
 opt-level = "z"
 lto = true
 codegen-units = 1
+panic = "abort"
 strip = true

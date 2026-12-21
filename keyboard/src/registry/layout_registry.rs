@@ -94,11 +94,12 @@ impl LayoutRegistry {
                     KeyDef::action("⌫", KeyKind::Backspace, 1.45),
                 ],
                 vec![
-                    KeyDef::action("?১২৩", KeyKind::ModeSwitch, 1.35),
+                    KeyDef::action("?১২৩", KeyKind::ModeSwitch, 1.38),
                     KeyDef::action("😊", KeyKind::EmojiSwitch, 0.95),
-                    KeyDef::action("বাংলা (অভ্র)", KeyKind::Space, 4.4),
+                    KeyDef::action("কখ", KeyKind::LangSwitch, 0.95),
+                    KeyDef::action("বাংলা (অভ্র)", KeyKind::Space, 4.1),
                     KeyDef::ch("।","."),
-                    KeyDef::action("↵", KeyKind::Enter, 1.45),
+                    KeyDef::action("↵", KeyKind::Enter, 1.48),
                 ],
             ],
         }
@@ -113,21 +114,22 @@ impl LayoutRegistry {
             label: "বাংলা বোর্ড".into(),
             short_label: "কখ".into(),
             rows: vec![
-                c(&[("ক","খ"),("খ","ক্ষ"),("গ","ঘ"),("ঘ","ঙ"),("চ","ছ"),("জ","ঝ"),("ট","ঠ"),("ড","ঢ"),("ত","থ"),("দ","ধ")]),
-                c(&[("প","ফ"),("ব","ভ"),("ম","ং"),("য","য়"),("র","ড়"),("ল","ঃ"),("শ","ষ"),("স","হ"),("ন","ণ")]),
+                c(&[("ক","খ"),("গ","ঘ"),("চ","ছ"),("জ","ঝ"),("ট","ঠ"),("ড","ঢ"),("ত","থ"),("দ","ধ"),("ন","ণ"),("প","ফ")]),
+                c(&[("ব","ভ"),("ম","ং"),("য","য়"),("র","ড়"),("ল","ঃ"),("শ","ষ"),("স","হ"),("হ","ঁ"),("্","হসন্ত")]),
                 vec![
                     KeyDef::action("⇧", KeyKind::Shift, 1.25),
                     KeyDef::ch("া","আ"), KeyDef::ch("ি","ই"), KeyDef::ch("ী","ঈ"),
-                    KeyDef::ch("ু","উ"), KeyDef::ch("ে","এ"), KeyDef::ch("ো","ও"),
-                    KeyDef::ch("্","হসন্ত"),
-                    KeyDef::action("⌫", KeyKind::Backspace, 1.35),
+                    KeyDef::ch("ু","উ"), KeyDef::ch("ূ","ঊ"), KeyDef::ch("ে","এ"),
+                    KeyDef::ch("ো","ও"),
+                    KeyDef::action("⌫", KeyKind::Backspace, 1.38),
                 ],
                 vec![
-                    KeyDef::action("?১২৩", KeyKind::ModeSwitch, 1.35),
+                    KeyDef::action("?১২৩", KeyKind::ModeSwitch, 1.38),
                     KeyDef::action("😊", KeyKind::EmojiSwitch, 0.95),
-                    KeyDef::action("বাংলা (কখ)", KeyKind::Space, 4.4),
+                    KeyDef::action("EN", KeyKind::LangSwitch, 0.95),
+                    KeyDef::action("বাংলা (কখ)", KeyKind::Space, 4.1),
                     KeyDef::ch("।","."),
-                    KeyDef::action("↵", KeyKind::Enter, 1.45),
+                    KeyDef::action("↵", KeyKind::Enter, 1.48),
                 ],
             ],
         }
@@ -145,17 +147,18 @@ impl LayoutRegistry {
                 r("qwertyuiop"),
                 r("asdfghjkl"),
                 vec![
-                    KeyDef::action("⇧", KeyKind::Shift, 1.35),
+                    KeyDef::action("⇧", KeyKind::Shift, 1.38),
                     KeyDef::ch("z",""), KeyDef::ch("x",""), KeyDef::ch("c",""),
                     KeyDef::ch("v",""), KeyDef::ch("b",""), KeyDef::ch("n",""), KeyDef::ch("m",""),
-                    KeyDef::action("⌫", KeyKind::Backspace, 1.45),
+                    KeyDef::action("⌫", KeyKind::Backspace, 1.48),
                 ],
                 vec![
-                    KeyDef::action("?123", KeyKind::ModeSwitch, 1.35),
+                    KeyDef::action("?123", KeyKind::ModeSwitch, 1.38),
                     KeyDef::action("😊", KeyKind::EmojiSwitch, 0.95),
-                    KeyDef::action("English", KeyKind::Space, 4.4),
+                    KeyDef::action("অভ্র", KeyKind::LangSwitch, 0.95),
+                    KeyDef::action("English", KeyKind::Space, 4.1),
                     KeyDef::ch(".",","),
-                    KeyDef::action("↵", KeyKind::Enter, 1.45),
+                    KeyDef::action("↵", KeyKind::Enter, 1.48),
                 ],
             ],
         }
@@ -169,21 +172,50 @@ impl LayoutRegistry {
             short_label: "?১২৩".into(),
             rows: vec![
                 c(&["১","২","৩","৪","৫","৬","৭","৮","৯","০"]),
-                c(&["@","#","৳","%","&","-","+","(",")","/"]),
+                c(&["@","#","৳","$","%","&","-","+","(",")"]),
                 vec![
-                    KeyDef::action("ABC", KeyKind::LangSwitch, 1.35),
+                    KeyDef::ch("=",""),
                     KeyDef::ch("*",""), KeyDef::ch("\"",""), KeyDef::ch("'",""),
                     KeyDef::ch(":",""), KeyDef::ch(";",""), KeyDef::ch("!",""), KeyDef::ch("?",""),
-                    KeyDef::action("⌫", KeyKind::Backspace, 1.45),
+                    KeyDef::ch("/",""),
+                    KeyDef::action("⌫", KeyKind::Backspace, 1.48),
                 ],
                 vec![
-                    KeyDef::action("কখ", KeyKind::LangSwitch, 1.35),
+                    KeyDef::action("কখ", KeyKind::ModeSwitch, 1.38),
                     KeyDef::ch(",",""),
-                    KeyDef::action("স্পেস", KeyKind::Space, 4.4),
+                    KeyDef::action("স্পেস", KeyKind::Space, 4.1),
                     KeyDef::ch("।","."),
-                    KeyDef::action("↵", KeyKind::Enter, 1.45),
+                    KeyDef::action("↵", KeyKind::Enter, 1.48),
                 ],
             ],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fixed_bangla_matches_ui_and_has_no_precomposed_nukta() {
+        let reg = LayoutRegistry::with_defaults();
+        let fixed = reg.find("bn-fixed").unwrap();
+        assert_eq!(fixed.rows[0].iter().map(|k| k.label.as_str()).collect::<Vec<_>>(),
+            vec!["ক","গ","চ","জ","ট","ড","ত","দ","ন","প"]);
+        assert_eq!(fixed.rows[1].iter().map(|k| k.label.as_str()).collect::<Vec<_>>(),
+            vec!["ব","ম","য","র","ল","শ","স","হ","্"]);
+        assert_eq!(fixed.rows[1][3].hint, "ড়");
+        assert_eq!(fixed.rows[2].len(), 9);
+        assert_eq!(fixed.rows[3].len(), 6);
+        for layout in reg.all() {
+            for row in &layout.rows {
+                for key in row {
+                    for ch in key.label.chars().chain(key.output.chars()).chain(key.hint.chars()) {
+                        assert!(!matches!(ch, '\u{09DC}' | '\u{09DD}' | '\u{09DF}'),
+                            "Deprecated precomposed Bangla char U+{:04X} found in {}", ch as u32, layout.id);
+                    }
+                }
+            }
         }
     }
 }

@@ -16,10 +16,15 @@ export struct OpacityOption {
     label: string,
 }
 
+export struct SuggestionItem {
+    word: string,
+    in-dict: bool,
+}
+
 // Single global variable hub for all colors, typography, spacing, radii, and options.
 // Zero hardcoded theme branches exist anywhere in Slint UI components.
 export global BornoTheme {
-    in-out property <string> version: "0.1.11";
+    in-out property <string> version: "0.7.1";
     in-out property <string> active-theme: "daylight";
     in-out property <string> size-tier: "comfort";
     in-out property <float> surface-opacity: 0.96;
@@ -36,6 +41,7 @@ export global BornoTheme {
     in-out property <color> modifier-bg: #d5dde7;
     in-out property <color> accent: #0b6e99;
     in-out property <color> accent-ink: #ffffff;
+    in-out property <color> warn: #b45309;
     in-out property <color> ink: #15202b;
     in-out property <color> muted-ink: #4b5a6b;
     in-out property <color> border: #c4cfdc;
@@ -47,7 +53,7 @@ export global BornoTheme {
 
     // Typography tokens
     in-out property <string> font-ui: "Plus Jakarta Sans";
-    in-out property <string> font-bn: "Hind Siliguri";
+    in-out property <string> font-bn: "Noto Sans Bengali";
     in-out property <length> font-size-key: 19px;
     in-out property <length> font-size-popup: 22px;
     in-out property <length> font-size-suggestion: 15px;
@@ -74,7 +80,7 @@ export global BornoTheme {
     in-out property <length> suggestion-height: 40px;
     in-out property <length> suggestion-item-height: 32px;
     in-out property <length> window-height-base: 316px;
-    in-out property <length> window-height-options: 368px;
+    in-out property <length> window-height-options: 398px;
     in-out property <length> popup-size: 46px;
     in-out property <length> icon-sm: 14px;
     in-out property <length> icon-md: 16px;

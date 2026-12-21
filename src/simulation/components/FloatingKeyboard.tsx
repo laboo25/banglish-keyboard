@@ -5,9 +5,11 @@ import {
   type LayoutId,
 } from "../registry/layoutRegistry";
 import {
-  KEYBOARD_THEMES,
-  OPACITY_STEPS,
-  SIZE_TIERS,
+  computeDockStyle,
+  snapDragPosition,
+  type DockZone,
+} from "../registry/dockRegistry";
+import {
   getKeyboardTheme,
   getSizeTier,
   themeToCssVars,
@@ -15,19 +17,27 @@ import {
   type KeyboardThemeId,
 } from "../registry/themeRegistry";
 import {
+  addUserDictEntry,
   computeLiveDiff,
   getBanglaSuggestions,
+  getPlainSuggestions,
+  isWordInDictionary,
   loadRecentWords,
+  loadUserDict,
   recordRecentWord,
   saveRecentWords,
+  saveUserDict,
   transliterateBangla,
   type RecentWordEntry,
+  type UserDictEntry,
 } from "../registry/banglaEngine";
 import { playKeyTap } from "../registry/soundFeedback";
 import { KeyCap, type ShiftMode } from "./KeyCap";
 import { KeyboardToolbar } from "./KeyboardToolbar";
 import { SuggestionStrip } from "./SuggestionStrip";
+import { SuggestionsDrawer, type SuggestionItem } from "./SuggestionsDrawer";
 import { EmojiPanel } from "./EmojiPanel";
+import { KeyboardOptionsPanel } from "./KeyboardOptionsPanel";
 
 export type KeyboardSize = KeyboardSizeId;
 
@@ -43,14 +53,19 @@ interface FloatingKeyboardProps {
   onOpacityChange: (value: number) => void;
   soundOn: boolean;
   onSoundChange: (value: boolean) => void;
+  liveTyping: boolean;
+  onLiveTypingChange: (value: boolean) => void;
   docked: boolean;
   onDockedChange: (value: boolean) => void;
+  dockZone: DockZone;
+  onDockZoneChange: (zone: DockZone) => void;
   pos: { x: number; y: number };
   onPosChange: (pos: { x: number; y: number }) => void;
   containerRef: React.RefObject<HTMLDivElement | null>;
   onInsertText: (text: string) => void;
   onReplaceText: (backspaces: number, insert: string) => void;
   onBackspace: () => void;
+  onCursorMove: (direction: "left" | "right") => void;
   onHide: () => void;
   onLastEvent: (label: string) => void;
 }
@@ -67,14 +82,19 @@ export function FloatingKeyboard({
   onOpacityChange,
   soundOn,
   onSoundChange,
+  liveTyping,
+  onLiveTypingChange,
   docked,
   onDockedChange,
+  dockZone,
+  onDockZoneChange,
   pos,
   onPosChange,
   containerRef,
   onInsertText,
   onReplaceText,
   onBackspace,
+  onCursorMove,
   onHide,
   onLastEvent,
 }: FloatingKeyboardProps) {
@@ -84,7 +104,10 @@ export function FloatingKeyboard({
   const emittedRef = useRef("");
   const [plainWord, setPlainWord] = useState("");
   const [recentWords, setRecentWords] = useState<RecentWordEntry[]>(() => loadRecentWords());
+  const [userDict, setUserDict] = useState<UserDictEntry[]>(() => loadUserDict());
+  const [pendingDictWord, setPendingDictWord] = useState("");
   const [showOptions, setShowOptions] = useState(false);
+  const [suggestionsExpanded, setSuggestionsExpanded] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
     null
   );
@@ -93,10 +116,19 @@ export function FloatingKeyboard({
   const theme = getKeyboardTheme(themeId);
   const sizeSpec = getSizeTier(size);
   const composingBangla = useMemo(() => transliterateBangla(composingRaw), [composingRaw]);
-  const suggestions = useMemo(
-    () => getBanglaSuggestions(composingRaw, recentWords),
-    [composingRaw, recentWords]
+  const composingInDict = useMemo(
+    () => (composingBangla ? isWordInDictionary(composingBangla, userDict) : true),
+    [composingBangla, userDict]
   );
+  const suggestions = useMemo<SuggestionItem[]>(() => {
+    const dictMode = layout === "bn-fixed" ? "bn" : layout === "en-qwerty" ? "en" : "none";
+    const words = composingRaw
+      ? getBanglaSuggestions(composingRaw, recentWords, userDict)
+      : plainWord
+        ? getPlainSuggestions(plainWord, recentWords, dictMode, userDict)
+        : getBanglaSuggestions("", recentWords, userDict);
+    return words.map((word) => ({ word, inDict: isWordInDictionary(word, userDict) }));
+  }, [composingRaw, plainWord, layout, recentWords, userDict]);
 
   if (!visible) return null;
 
@@ -108,11 +140,23 @@ export function FloatingKeyboard({
     });
   };
 
-  const finalizeLive = (): string => {
-    const word = emittedRef.current || (composingRaw ? transliterateBangla(composingRaw) : "");
-    emittedRef.current = "";
+  const finalizeOrCommit = (): string => {
+    if (plainWord) {
+      rememberWord(plainWord);
+      setPlainWord("");
+    }
+    if (liveTyping) {
+      const word = emittedRef.current || (composingRaw ? transliterateBangla(composingRaw) : "");
+      emittedRef.current = "";
+      setComposingRaw("");
+      if (word) rememberWord(word);
+      return word;
+    }
+    if (!composingRaw) return "";
+    const word = transliterateBangla(composingRaw);
     setComposingRaw("");
-    if (word) rememberWord(word);
+    emittedRef.current = "";
+    rememberWord(word);
     return word;
   };
 
@@ -124,29 +168,44 @@ export function FloatingKeyboard({
 
     const cRect = container.getBoundingClientRect();
     const sRect = shell.getBoundingClientRect();
-    const currentX = docked ? Math.round((cRect.width - sRect.width) / 2) : pos.x;
-    const currentY = docked ? Math.max(12, Math.round(cRect.height - sRect.height - 62)) : pos.y;
+    const currentX = Math.round(sRect.left - cRect.left);
+    const currentY = Math.round(sRect.top - cRect.top);
 
     if (docked) {
       onDockedChange(false);
+      onDockZoneChange("free");
       onPosChange({ x: currentX, y: currentY });
     }
 
     dragRef.current = { startX: e.clientX, startY: e.clientY, origX: currentX, origY: currentY };
+    let lastMatched: DockZone | null = null;
     const handleMove = (ev: PointerEvent) => {
       if (!dragRef.current || !containerRef.current || !shellRef.current) return;
       const bounds = containerRef.current.getBoundingClientRect();
       const kbBounds = shellRef.current.getBoundingClientRect();
-      const nextX = dragRef.current.origX + (ev.clientX - dragRef.current.startX);
-      const nextY = dragRef.current.origY + (ev.clientY - dragRef.current.startY);
-      const clampedX = Math.max(8, Math.min(bounds.width - kbBounds.width - 8, nextX));
-      const clampedY = Math.max(8, Math.min(bounds.height - kbBounds.height - 54, nextY));
-      onPosChange({ x: Math.round(clampedX), y: Math.round(clampedY) });
+      const rawX = dragRef.current.origX + (ev.clientX - dragRef.current.startX);
+      const rawY = dragRef.current.origY + (ev.clientY - dragRef.current.startY);
+      const snapped = snapDragPosition(
+        bounds.width,
+        bounds.height,
+        kbBounds.width,
+        kbBounds.height,
+        rawX,
+        rawY,
+        20
+      );
+      lastMatched = snapped.matched;
+      onPosChange({ x: snapped.x, y: snapped.y });
     };
     const handleUp = () => {
       dragRef.current = null;
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
+      if (lastMatched) {
+        onDockZoneChange(lastMatched);
+        onDockedChange(true);
+        onLastEvent(`Snapped: ${lastMatched}`);
+      }
     };
     window.addEventListener("pointermove", handleMove);
     window.addEventListener("pointerup", handleUp);
@@ -155,54 +214,71 @@ export function FloatingKeyboard({
   const handleKeyTrigger = (spec: KeySpec, value: string) => {
     const isMod = spec.kind !== "char";
     playKeyTap(soundOn, isMod);
+    if (pendingDictWord) setPendingDictWord("");
 
     switch (spec.kind) {
       case "shift":
         setShiftMode((prev) => {
-          const next: ShiftMode = prev === "off" ? "once" : prev === "once" ? "lock" : "off";
+          const next: ShiftMode =
+            layout === "bn-fixed"
+              ? prev === "off"
+                ? "lock"
+                : "off"
+              : layout === "bn-phonetic"
+                ? prev === "off"
+                  ? "once"
+                  : "off"
+                : prev === "off"
+                  ? "once"
+                  : prev === "once"
+                    ? "lock"
+                    : "off";
           onLastEvent(
             next === "off"
-              ? "Lowercase"
+              ? layout === "bn-fixed"
+                ? "Base Layer"
+                : "Lowercase"
               : next === "once"
-                ? "Capitalize (1 key)"
-                : "Caps Lock ON"
+                ? "Shift (1 key)"
+                : layout === "bn-fixed"
+                  ? "Shifted Layer"
+                  : "Caps Lock ON"
           );
           return next;
         });
         return;
-      case "symbols":
+      case "symbols": {
+        const word = finalizeOrCommit();
+        setSuggestionsExpanded(false);
         if (layout === "bn-symbols") {
           onLayoutChange(previousLayout);
         } else {
-          finalizeLive();
-          if (layout !== "emoji") {
-            setPreviousLayout(layout);
-          }
+          if (!liveTyping && word) onInsertText(word);
+          if (layout !== "emoji") setPreviousLayout(layout);
           onLayoutChange("bn-symbols");
         }
         setShiftMode("off");
         return;
+      }
       case "emoji": {
-        finalizeLive();
+        const word = finalizeOrCommit();
+        setSuggestionsExpanded(false);
+        if (!liveTyping && word) onInsertText(word);
         if (layout === "emoji") {
           onLayoutChange(previousLayout);
         } else {
-          if (layout !== "bn-symbols") {
-            setPreviousLayout(layout);
-          }
+          if (layout !== "bn-symbols") setPreviousLayout(layout);
           onLayoutChange("emoji");
         }
         setShiftMode("off");
         return;
       }
       case "lang": {
-        finalizeLive();
+        const word = finalizeOrCommit();
+        setSuggestionsExpanded(false);
+        if (!liveTyping && word) onInsertText(word);
         const nextLayout: LayoutId =
-          layout === "bn-phonetic"
-            ? "bn-fixed"
-            : layout === "bn-fixed"
-              ? "en-qwerty"
-              : "bn-phonetic";
+          layout === "bn-phonetic" ? "bn-fixed" : layout === "bn-fixed" ? "en-qwerty" : "bn-phonetic";
         setPreviousLayout(nextLayout);
         onLayoutChange(nextLayout);
         setShiftMode("off");
@@ -211,12 +287,16 @@ export function FloatingKeyboard({
       case "backspace":
         if (composingRaw.length > 0) {
           const nextRaw = composingRaw.slice(0, -1);
-          const nextBn = transliterateBangla(nextRaw);
-          const { backspaces, insert } = computeLiveDiff(emittedRef.current, nextBn);
-          emittedRef.current = nextBn;
           setComposingRaw(nextRaw);
-          onReplaceText(backspaces, insert);
-          onLastEvent(backspaces > 0 || insert ? `Live -${backspaces} "${insert}"` : "Buffer pop");
+          if (liveTyping) {
+            const nextBn = transliterateBangla(nextRaw);
+            const { backspaces, insert } = computeLiveDiff(emittedRef.current, nextBn);
+            emittedRef.current = nextBn;
+            onReplaceText(backspaces, insert);
+            onLastEvent(backspaces > 0 || insert ? `Live -${backspaces} "${insert}"` : "Buffer pop");
+          } else {
+            onLastEvent("Buffer pop");
+          }
         } else {
           setPlainWord((prev) => prev.slice(0, -1));
           onBackspace();
@@ -224,22 +304,21 @@ export function FloatingKeyboard({
         }
         return;
       case "space": {
-        const finalized = finalizeLive();
-        if (!finalized && plainWord) {
-          rememberWord(plainWord);
-          setPlainWord("");
+        const finalized = finalizeOrCommit();
+        setSuggestionsExpanded(false);
+        if (!liveTyping && finalized) {
+          onInsertText(`${finalized} `);
+          onLastEvent(`Commit "${finalized}"`);
+        } else {
+          onInsertText(" ");
+          onLastEvent(finalized ? `Finalized "${finalized}"` : "VK_SPACE");
         }
-        onInsertText(" ");
-        onLastEvent(finalized ? `Finalized "${finalized}"` : "VK_SPACE");
         return;
       }
       case "enter": {
-        const finalized = finalizeLive();
-        if (!finalized && plainWord) {
-          rememberWord(plainWord);
-          setPlainWord("");
-        }
-        onInsertText("\n");
+        const finalized = finalizeOrCommit();
+        setSuggestionsExpanded(false);
+        onInsertText(!liveTyping && finalized ? `${finalized}\n` : "\n");
         onLastEvent("VK_RETURN");
         return;
       }
@@ -248,22 +327,27 @@ export function FloatingKeyboard({
         if (layout === "bn-phonetic" && isAsciiAlpha) {
           if (plainWord) setPlainWord("");
           const nextRaw = composingRaw + value;
-          const nextBn = transliterateBangla(nextRaw);
-          const { backspaces, insert } = computeLiveDiff(emittedRef.current, nextBn);
-          emittedRef.current = nextBn;
           setComposingRaw(nextRaw);
-          onReplaceText(backspaces, insert);
-          onLastEvent(`Live "${nextBn}"`);
+          if (liveTyping) {
+            const nextBn = transliterateBangla(nextRaw);
+            const { backspaces, insert } = computeLiveDiff(emittedRef.current, nextBn);
+            emittedRef.current = nextBn;
+            onReplaceText(backspaces, insert);
+            onLastEvent(`Live "${nextBn}"`);
+          } else {
+            onLastEvent(`Buffer "${nextRaw}"`);
+          }
         } else {
-          finalizeLive();
+          const pending = finalizeOrCommit();
           if (/^[\p{L}\p{N}\u0980-\u09FF]+$/u.test(value)) {
             setPlainWord((prev) => prev + value);
           } else if (plainWord) {
             rememberWord(plainWord);
             setPlainWord("");
           }
-          onInsertText(value);
-          onLastEvent(`Unicode "${value}"`);
+          const out = !liveTyping && pending ? pending + value : value;
+          onInsertText(out);
+          onLastEvent(`Unicode "${out}"`);
         }
         if (shiftMode === "once") setShiftMode("off");
         return;
@@ -273,13 +357,34 @@ export function FloatingKeyboard({
 
   const handleSuggestionPick = (word: string) => {
     playKeyTap(soundOn, false);
-    const { backspaces, insert } = computeLiveDiff(emittedRef.current, `${word} `);
-    emittedRef.current = "";
+    if (plainWord && !composingRaw) {
+      onReplaceText(Array.from(plainWord).length, `${word} `);
+    } else if (liveTyping) {
+      const { backspaces, insert } = computeLiveDiff(emittedRef.current, `${word} `);
+      emittedRef.current = "";
+      onReplaceText(backspaces, insert);
+    } else {
+      emittedRef.current = "";
+      onInsertText(`${word} `);
+    }
     setComposingRaw("");
     setPlainWord("");
+    setPendingDictWord("");
+    setSuggestionsExpanded(false);
     rememberWord(word);
-    onReplaceText(backspaces, insert);
     onLastEvent(`Pick "${word}"`);
+  };
+
+  const handleConfirmAddDict = (word: string) => {
+    const latin = layout === "bn-phonetic" && composingRaw && word.trim() === composingBangla.trim() ? composingRaw : "";
+    setUserDict((prev) => {
+      const next = addUserDictEntry(prev, latin, word);
+      if (next !== prev) saveUserDict(next);
+      return next;
+    });
+    rememberWord(word);
+    setPendingDictWord("");
+    onLastEvent(`Added "${word}" to dictionary`);
   };
 
   const currentLayoutSpec =
@@ -324,9 +429,7 @@ export function FloatingKeyboard({
     ...themeToCssVars(theme),
     width: `min(calc(100% - 16px), ${sizeSpec.width}px)`,
     opacity,
-    ...(docked
-      ? { left: "50%", bottom: "56px", transform: "translateX(-50%)" }
-      : { left: `${pos.x}px`, top: `${pos.y}px` }),
+    ...computeDockStyle(docked ? dockZone : "free", pos),
   };
 
   return (
@@ -349,88 +452,53 @@ export function FloatingKeyboard({
         showOptions={showOptions}
         onDragStart={handleDragStart}
         onToggleSound={() => onSoundChange(!soundOn)}
-        onToggleDock={() => onDockedChange(!docked)}
+        onToggleDock={() => {
+          const nextDocked = !docked;
+          onDockedChange(nextDocked);
+          onDockZoneChange(nextDocked ? "bottom" : "free");
+        }}
         onToggleOptions={() => setShowOptions((prev) => !prev)}
         onHide={onHide}
       />
 
-      {showOptions && (
-        <div
-          className="mx-1.5 mb-1.5 flex flex-col gap-1.5 border p-1.5 text-xs"
-          style={{
-            borderColor: "var(--kb-border)",
-            borderRadius: "var(--kb-radius-lg)",
-            background: "color-mix(in srgb, var(--kb-key) 76%, transparent)",
-            color: "var(--kb-ink)",
+      {showOptions ? (
+        <KeyboardOptionsPanel
+          themeId={themeId} onThemeChange={onThemeChange}
+          size={size} onSizeChange={onSizeChange}
+          opacity={opacity} onOpacityChange={onOpacityChange}
+          liveTyping={liveTyping}
+          onToggleLiveTyping={() => {
+            if (!liveTyping && composingRaw) {
+              onInsertText(transliterateBangla(composingRaw));
+              setComposingRaw("");
+            }
+            emittedRef.current = "";
+            onLiveTypingChange(!liveTyping);
           }}
-        >
-          <div className="flex items-center gap-1">
-            {KEYBOARD_THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onThemeChange(t.id)}
-                className={`flex-1 cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
-                  themeId === t.id ? "ring-1 ring-[var(--kb-accent)]" : "opacity-75 hover:opacity-100"
-                }`}
-                style={{
-                  background: themeId === t.id ? "var(--kb-modifier)" : "transparent",
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1">
-              {SIZE_TIERS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => onSizeChange(s.id)}
-                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
-                    size === s.id ? "ring-1 ring-[var(--kb-accent)]" : "opacity-75 hover:opacity-100"
-                  }`}
-                  style={{
-                    background: size === s.id ? "var(--kb-modifier)" : "transparent",
-                  }}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-0.5 whitespace-nowrap">
-              {OPACITY_STEPS.map((step) => (
-                <button
-                  key={step.label}
-                  type="button"
-                  onClick={() => onOpacityChange(step.value)}
-                  className={`cursor-pointer rounded px-1.5 py-0.5 font-mono-code text-[10px] ${
-                    Math.abs(opacity - step.value) < 0.03
-                      ? "ring-1 ring-[var(--kb-accent)]"
-                      : "opacity-75 hover:opacity-100"
-                  }`}
-                  style={{
-                    background:
-                      Math.abs(opacity - step.value) < 0.03 ? "var(--kb-modifier)" : "transparent",
-                  }}
-                >
-                  {step.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
+          dockZone={docked ? dockZone : "free"}
+          onDockZoneChange={(zone) => {
+            onDockZoneChange(zone);
+            onDockedChange(zone !== "free");
+            onLastEvent(`Docked: ${zone}`);
+          }}
+          minHeightPx={4 * sizeSpec.keyHeight + 18 + 38}
+          onClose={() => setShowOptions(false)}
+        />
+      ) : (
+        <>
       {layout !== "emoji" && (
         <SuggestionStrip
           composingRaw={composingRaw}
           composingBangla={composingBangla}
+          composingInDict={composingInDict}
           suggestions={suggestions}
+          expanded={suggestionsExpanded && suggestions.length > 4}
+          pendingDictWord={pendingDictWord}
+          onToggleExpand={() => setSuggestionsExpanded((prev) => !prev)}
           onPickSuggestion={handleSuggestionPick}
+          onRequestAddDict={(word) => setPendingDictWord(word)}
+          onConfirmAddDict={handleConfirmAddDict}
+          onCancelAddDict={() => setPendingDictWord("")}
         />
       )}
 
@@ -441,7 +509,14 @@ export function FloatingKeyboard({
             onInsertText(val);
             onLastEvent(`Emoji "${val}"`);
           }}
-          onBack={() => onLayoutChange(previousLayout)}
+          keyHeight={sizeSpec.keyHeight} onBack={() => onLayoutChange(previousLayout)}
+        />
+      ) : suggestionsExpanded && suggestions.length > 4 ? (
+        <SuggestionsDrawer
+          suggestions={suggestions}
+          heightPx={4 * sizeSpec.keyHeight + 18}
+          onPickSuggestion={handleSuggestionPick}
+          onRequestAddDict={(word) => setPendingDictWord(word)}
         />
       ) : (
         <div className="mt-1 flex flex-col gap-1.5 px-1 pb-1">
@@ -454,14 +529,22 @@ export function FloatingKeyboard({
                 <KeyCap
                   key={`${layout}-${spec.id}`}
                   spec={spec}
-                  shiftMode={shiftMode}
+                  shiftMode={shiftMode} layoutId={layout}
                   heightPx={sizeSpec.keyHeight}
                   onTrigger={handleKeyTrigger}
+                  onCursorMove={(dir) => {
+                    const pending = finalizeOrCommit();
+                    if (!liveTyping && pending) onInsertText(pending);
+                    onCursorMove(dir);
+                    onLastEvent(dir === "left" ? "VK_LEFT" : "VK_RIGHT");
+                  }}
                 />
               ))}
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

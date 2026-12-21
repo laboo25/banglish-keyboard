@@ -1,4 +1,4 @@
-use crate::registry::bangla_engine::RecentWord;
+use crate::registry::bangla_engine::{RecentWord, UserDictEntry};
 use crate::registry::theme_registry::ThemeRegistry;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -6,6 +6,14 @@ use std::path::PathBuf;
 
 /// Persisted user state saved under `%APPDATA%\BornoBoard\state.json` on Windows.
 /// Keeps theme, size tier, opacity, sound, layout, docking/position, and recent words across restarts.
+fn default_true() -> bool {
+    true
+}
+
+fn default_dock_zone() -> String {
+    "bottom".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersistedState {
@@ -13,12 +21,18 @@ pub struct PersistedState {
     pub size: String,
     pub opacity: f32,
     pub sound_on: bool,
+    #[serde(default = "default_true")]
+    pub live_typing: bool,
     pub layout: String,
     pub docked: bool,
+    #[serde(default = "default_dock_zone")]
+    pub dock_zone: String,
     pub pos_x: Option<i32>,
     pub pos_y: Option<i32>,
     #[serde(default)]
     pub recent_words: Vec<RecentWord>,
+    #[serde(default)]
+    pub user_dict: Vec<UserDictEntry>,
 }
 
 impl PersistedState {
@@ -28,11 +42,14 @@ impl PersistedState {
             size: themes.default_size.clone(),
             opacity: themes.default_opacity,
             sound_on: true,
+            live_typing: true,
             layout: "bn-phonetic".to_string(),
             docked: true,
+            dock_zone: default_dock_zone(),
             pos_x: None,
             pos_y: None,
             recent_words: Vec::new(),
+            user_dict: Vec::new(),
         }
     }
 
@@ -44,9 +61,25 @@ impl PersistedState {
         if themes.find_size(&self.size).is_none() {
             self.size = themes.default_size.clone();
         }
+        if !self.opacity.is_finite() {
+            self.opacity = themes.default_opacity;
+        }
         self.opacity = self.opacity.clamp(0.45, 1.0);
         if !matches!(self.layout.as_str(), "bn-phonetic" | "bn-fixed" | "en-qwerty") {
             self.layout = "bn-phonetic".to_string();
+        }
+        if !matches!(
+            self.dock_zone.as_str(),
+            "bottom" | "bottom-left" | "bottom-right" | "top-left" | "top-right" | "free"
+        ) {
+            self.dock_zone = if self.docked {
+                "bottom".to_string()
+            } else {
+                "free".to_string()
+            };
+        }
+        if !self.docked {
+            self.dock_zone = "free".to_string();
         }
         self
     }

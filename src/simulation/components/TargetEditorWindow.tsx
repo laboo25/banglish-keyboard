@@ -6,6 +6,7 @@ interface TargetEditorWindowProps {
   onChange: (value: string) => void;
   lastEvent: string;
   activeLayoutLabel: string;
+  editorRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
 
 const SAMPLE_LINES = [
@@ -20,6 +21,7 @@ export function TargetEditorWindow({
   onChange,
   lastEvent,
   activeLayoutLabel,
+  editorRef,
 }: TargetEditorWindowProps) {
   const [copied, setCopied] = useState(false);
 
@@ -76,6 +78,7 @@ export function TargetEditorWindow({
 
       {/* Live text area receiving injected Unicode characters */}
       <textarea
+        ref={editorRef}
         value={text}
         onChange={(e) => onChange(e.target.value)}
         placeholder="Tap or click keys on the floating keyboard below — e.g. type a-m-i to see আমি typed live…"

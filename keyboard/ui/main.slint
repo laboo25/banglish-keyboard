@@ -1,7 +1,10 @@
-import { BornoTheme, ThemeOption, SizeOption, OpacityOption } from "styles/theme.slint";
-export { BornoTheme, ThemeOption, SizeOption, OpacityOption }
+import "fonts/NotoSansBengali-Regular.ttf";
+import "fonts/NotoSansBengali-Bold.ttf";
+import { BornoTheme, ThemeOption, SizeOption, OpacityOption, SuggestionItem } from "styles/theme.slint";
+export { BornoTheme, ThemeOption, SizeOption, OpacityOption, SuggestionItem }
 import { DragHandle } from "components/drag_handle.slint";
 import { SuggestionBar } from "components/suggestion_bar.slint";
+import { SuggestionsDrawer } from "components/suggestions_drawer.slint";
 import { OptionsPanel } from "components/options_panel.slint";
 import { EmojiPanel } from "components/emoji_panel.slint";
 import { KeyGrid } from "components/key_rows.slint";
@@ -10,14 +13,16 @@ import { KeyGrid } from "components/key_rows.slint";
 // Every color, radius, spacing, theme option, size tier, and opacity step comes from BornoTheme.
 export component MainWindow inherits Window {
     title: "BornoBoard";
+    icon: @image-url("../assets/bornoboard.png");
+    default-font-family: BornoTheme.font-bn;
     no-frame: true;
     always-on-top: true;
     min-width: BornoTheme.window-width;
     max-width: BornoTheme.window-width;
     preferred-width: BornoTheme.window-width;
-    min-height: root.options-open ? BornoTheme.window-height-options : BornoTheme.window-height-base;
-    max-height: root.options-open ? BornoTheme.window-height-options : BornoTheme.window-height-base;
-    preferred-height: root.options-open ? BornoTheme.window-height-options : BornoTheme.window-height-base;
+    min-height: BornoTheme.window-height-base;
+    max-height: BornoTheme.window-height-base;
+    preferred-height: BornoTheme.window-height-base;
     background: transparent;
 
     in-out property <string> app-version: BornoTheme.version;
@@ -25,17 +30,26 @@ export component MainWindow inherits Window {
     in-out property <string> previous-layout: "bn-phonetic";
     in-out property <string> composing-text: "";
     in-out property <string> composing-raw: "";
-    in-out property <[string]> suggestions: [];
+    in-out property <bool> composing-in-dict: true;
+    in-out property <string> pending-dict-word: "";
+    in-out property <[SuggestionItem]> top-suggestions: [];
+    in-out property <bool> has-more-suggestions: false;
+    in-out property <[SuggestionItem]> suggestions: [];
     in-out property <bool> sound-on: true;
+    in-out property <bool> live-typing: true;
     in-out property <bool> docked: true;
+    in-out property <string> dock-zone: "bottom";
     in-out property <bool> options-open: false;
+    in-out property <bool> suggestions-expanded: false;
     in-out property <string> shift-mode: "off";
 
     callback drag-started();
     callback drag-moved();
     callback drag-ended();
     callback dock-toggled(bool);
+    callback dock-zone-selected(string);
     callback sound-toggled(bool);
+    callback live-typing-toggled(bool);
     callback options-toggled(bool);
     callback theme-selected(string);
     callback opacity-changed(float);
@@ -43,6 +57,8 @@ export component MainWindow inherits Window {
     callback key-pressed(string);
     callback control-pressed(string);
     callback suggestion-picked(string);
+    callback suggestions-expand-toggled(bool);
+    callback add-to-dictionary(string);
     callback layout-changed(string);
 
     Rectangle {
@@ -91,58 +107,137 @@ export component MainWindow inherits Window {
                 close-requested => { root.control-pressed("close"); }
             }
 
-            if root.options-open : OptionsPanel {
-                theme-selected(id) => { root.theme-selected(id); }
-                opacity-changed(v) => { root.opacity-changed(v); }
-                size-changed(s) => { root.size-changed(s); }
-            }
+            Rectangle {
+                vertical-stretch: 1;
+                horizontal-stretch: 1;
+                background: transparent;
 
-            if root.active-layout != "emoji" : SuggestionBar {
-                suggestions: root.suggestions;
-                composing-text: root.composing-text;
-                composing-raw: root.composing-raw;
-                suggestion-picked(w) => { root.suggestion-picked(w); }
-            }
-
-            if root.active-layout == "emoji" : EmojiPanel {
-                pick(val) => { root.key-pressed(val); }
-                back => {
-                    root.active-layout = root.previous-layout;
-                    root.shift-mode = "off";
-                    root.layout-changed(root.previous-layout);
+                if root.options-open : OptionsPanel {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    live-typing: root.live-typing;
+                    dock-zone: root.dock-zone;
+                    theme-selected(id) => { root.theme-selected(id); }
+                    opacity-changed(v) => { root.opacity-changed(v); }
+                    size-changed(s) => { root.size-changed(s); }
+                    live-typing-toggled => {
+                        root.live-typing = !root.live-typing;
+                        root.live-typing-toggled(root.live-typing);
+                    }
+                    dock-zone-selected(zone) => {
+                        root.dock-zone = zone;
+                        root.docked = zone != "free";
+                        root.dock-zone-selected(zone);
+                    }
+                    close => {
+                        root.options-open = false;
+                        root.options-toggled(false);
+                    }
                 }
-            }
 
-            if root.active-layout != "emoji" : KeyGrid {
-                active-layout: root.active-layout;
-                previous-layout: root.previous-layout;
-                shift-mode: root.shift-mode;
-                key-pressed(ch) => {
-                    root.key-pressed(ch);
-                    if root.shift-mode == "once" {
+                if !root.options-open && root.active-layout == "emoji" : EmojiPanel {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    pick(val) => { root.key-pressed(val); }
+                    back => {
+                        root.active-layout = root.previous-layout;
                         root.shift-mode = "off";
+                        root.layout-changed(root.previous-layout);
                     }
                 }
-                control-pressed(act) => { root.control-pressed(act); }
-                shift-toggled => {
-                    if root.shift-mode == "off" {
-                        root.shift-mode = "once";
-                    } else if root.shift-mode == "once" {
-                        root.shift-mode = "lock";
-                    } else {
-                        root.shift-mode = "off";
+
+                if !root.options-open && root.active-layout != "emoji" : VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: BornoTheme.space-xs;
+
+                    SuggestionBar {
+                        suggestions: root.top-suggestions;
+                        has-more: root.has-more-suggestions;
+                        composing-text: root.composing-text;
+                        composing-raw: root.composing-raw;
+                        composing-in-dict: root.composing-in-dict;
+                        pending-dict-word: root.pending-dict-word;
+                        expanded: root.suggestions-expanded && root.has-more-suggestions;
+                        suggestion-picked(w) => {
+                            root.suggestions-expanded = false;
+                            root.pending-dict-word = "";
+                            root.suggestion-picked(w);
+                        }
+                        request-add-dict(w) => { root.pending-dict-word = w; }
+                        confirm-add-dict(w) => {
+                            root.pending-dict-word = "";
+                            root.add-to-dictionary(w);
+                        }
+                        cancel-add-dict => { root.pending-dict-word = ""; }
+                        toggle-expand => {
+                            root.suggestions-expanded = !root.suggestions-expanded;
+                            root.suggestions-expand-toggled(root.suggestions-expanded);
+                        }
                     }
-                }
-                switch-layout(next) => {
-                    if (next == "bn-symbols" || next == "emoji") && root.active-layout != "bn-symbols" && root.active-layout != "emoji" {
-                        root.previous-layout = root.active-layout;
+
+                    if root.suggestions-expanded && root.has-more-suggestions : SuggestionsDrawer {
+                        vertical-stretch: 1;
+                        suggestions: root.suggestions;
+                        suggestion-picked(w) => {
+                            root.suggestions-expanded = false;
+                            root.pending-dict-word = "";
+                            root.suggestion-picked(w);
+                        }
+                        request-add-dict(w) => { root.pending-dict-word = w; }
+                        close => { root.suggestions-expanded = false; }
                     }
-                    if next != "bn-symbols" && next != "emoji" {
-                        root.previous-layout = next;
+
+                    if !(root.suggestions-expanded && root.has-more-suggestions) : KeyGrid {
+                        vertical-stretch: 1;
+                        active-layout: root.active-layout;
+                        previous-layout: root.previous-layout;
+                        shift-mode: root.shift-mode;
+                        key-pressed(ch) => {
+                            root.pending-dict-word = "";
+                            root.key-pressed(ch);
+                            if root.shift-mode == "once" {
+                                root.shift-mode = "off";
+                            }
+                        }
+                        control-pressed(act) => {
+                            root.suggestions-expanded = false;
+                            root.pending-dict-word = "";
+                            root.control-pressed(act);
+                        }
+                        shift-toggled => {
+                            if root.active-layout == "bn-fixed" {
+                                root.shift-mode = root.shift-mode == "off" ? "lock" : "off";
+                            } else if root.active-layout == "bn-phonetic" {
+                                root.shift-mode = root.shift-mode == "off" ? "once" : "off";
+                            } else if root.shift-mode == "off" {
+                                root.shift-mode = "once";
+                            } else if root.shift-mode == "once" {
+                                root.shift-mode = "lock";
+                            } else {
+                                root.shift-mode = "off";
+                            }
+                        }
+                        switch-layout(next) => {
+                            root.suggestions-expanded = false;
+                            root.pending-dict-word = "";
+                            if (next == "bn-symbols" || next == "emoji") && root.active-layout != "bn-symbols" && root.active-layout != "emoji" {
+                                root.previous-layout = root.active-layout;
+                            }
+                            if next != "bn-symbols" && next != "emoji" {
+                                root.previous-layout = next;
+                            }
+                            root.active-layout = next;
+                            root.shift-mode = "off";
+                            root.layout-changed(next);
+                        }
                     }
-                    root.active-layout = next;
-                    root.shift-mode = "off";
-                    root.layout-changed(next);
                 }
             }
         }

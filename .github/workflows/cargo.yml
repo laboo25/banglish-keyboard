@@ -48,7 +48,15 @@ jobs:
             "$env:APP_DIR/src/main.rs",
             "$env:APP_DIR/ui/main.slint",
             "$env:APP_DIR/config/themes.json",
-            "$env:APP_DIR/installer/bornoboard.iss"
+            "$env:APP_DIR/config/bangla_dict.json",
+            "$env:APP_DIR/config/bangla_words.txt",
+            "$env:APP_DIR/config/english_words.txt",
+            "$env:APP_DIR/config/DICTIONARY_LICENSE.md",
+            "$env:APP_DIR/installer/bornoboard.iss",
+            "$env:APP_DIR/assets/bornoboard.ico",
+            "$env:APP_DIR/assets/bornoboard.png",
+            "$env:APP_DIR/ui/fonts/NotoSansBengali-Regular.ttf",
+            "$env:APP_DIR/ui/fonts/NotoSansBengali-Bold.ttf"
           )
           foreach ($file in $required) {
             if (-not (Test-Path $file)) {
@@ -162,7 +170,7 @@ jobs:
           Copy-Item $exeSrc $exeDst -Force
 
           $bundle = @($exeDst)
-          foreach ($extra in @("$env:APP_DIR/README.md", "$env:APP_DIR/config/themes.json", "theme.MD")) {
+          foreach ($extra in @("$env:APP_DIR/README.md", "$env:APP_DIR/config/DICTIONARY_LICENSE.md")) {
             if (Test-Path $extra) { $bundle += $extra }
           }
           Compress-Archive -Path $bundle -DestinationPath $zipDst -Force

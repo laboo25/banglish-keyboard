@@ -1,25 +1,135 @@
-import { BornoTheme } from "../styles/theme.slint";
+import { BornoTheme, SuggestionItem } from "../styles/theme.slint";
+import { IconGlyph } from "icon_glyph.slint";
 
-// Gboard-style candidate suggestion strip driven strictly by BornoTheme variables.
+// Gboard-style candidate suggestion strip with unknown-word styling,
+// right-click/long-press add-to-dictionary prompt, and expand arrow when > 4 items exist.
 export component SuggestionBar inherits Rectangle {
-    in property <[string]> suggestions: [];
+    in property <[SuggestionItem]> suggestions: [];
+    in property <bool> has-more: false;
     in property <string> composing-text: "";
     in property <string> composing-raw: "";
+    in property <bool> composing-in-dict: true;
+    in property <string> pending-dict-word: "";
+    in property <bool> expanded: false;
 
     callback suggestion-picked(string);
+    callback request-add-dict(string);
+    callback confirm-add-dict(string);
+    callback cancel-add-dict();
+    callback toggle-expand();
 
     height: BornoTheme.suggestion-height;
     background: transparent;
 
-    HorizontalLayout {
+    if root.pending-dict-word != "" : Rectangle {
+        x: BornoTheme.space-sm;
+        y: 2px;
+        width: parent.width - BornoTheme.space-sm * 2;
+        height: parent.height - 4px;
+        border-radius: BornoTheme.radius-md;
+        background: BornoTheme.warn.transparentize(0.90);
+        border-width: 1px;
+        border-color: BornoTheme.warn.transparentize(0.35);
+
+        HorizontalLayout {
+            padding-left: BornoTheme.space-sm;
+            padding-right: BornoTheme.space-xs;
+            spacing: BornoTheme.space-xs;
+
+            Text {
+                horizontal-stretch: 1;
+                text: "“" + root.pending-dict-word + "” ডিকশনারিতে যোগ করবেন?";
+                font-size: BornoTheme.font-size-xs + 1px;
+                font-weight: 500;
+                font-family: BornoTheme.font-bn;
+                color: BornoTheme.ink;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                min-width: 64px;
+                height: 26px;
+                border-radius: BornoTheme.radius-sm;
+                background: confirm-touch.has-hover ? BornoTheme.accent.darker(0.08) : BornoTheme.accent;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: "যোগ করুন";
+                        font-size: BornoTheme.font-size-xs;
+                        font-weight: 600;
+                        font-family: BornoTheme.font-bn;
+                        color: BornoTheme.accent-ink;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                confirm-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.confirm-add-dict(root.pending-dict-word); }
+                }
+            }
+
+            Rectangle {
+                min-width: 48px;
+                height: 26px;
+                border-radius: BornoTheme.radius-sm;
+                background: cancel-touch.has-hover ? BornoTheme.hover-tint-strong : transparent;
+                border-width: 1px;
+                border-color: BornoTheme.border;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: "বাতিল";
+                        font-size: BornoTheme.font-size-xs;
+                        font-weight: 500;
+                        font-family: BornoTheme.font-bn;
+                        color: BornoTheme.muted-ink;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                cancel-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.cancel-add-dict(); }
+                }
+            }
+        }
+    }
+
+    if root.pending-dict-word == "" : HorizontalLayout {
         padding-left: BornoTheme.space-sm;
         padding-right: BornoTheme.space-sm;
         spacing: BornoTheme.key-gap;
 
-        if composing-text != "" : Rectangle {
-            min-width: 72px;
+        if composing-text != "" : comp-chip := Rectangle {
+            private property <bool> hold-fired: false;
+            min-width: 68px;
             border-radius: BornoTheme.radius-md;
-            background: BornoTheme.accent.transparentize(0.86);
+            border-width: root.composing-in-dict ? 0px : 1px;
+            border-color: root.composing-in-dict ? transparent : BornoTheme.warn.transparentize(0.3);
+            background: root.composing-in-dict
+                ? BornoTheme.accent.transparentize(0.86)
+                : BornoTheme.warn.transparentize(0.88);
+
+            comp-hold := Timer {
+                interval: 420ms;
+                running: false;
+                triggered => {
+                    self.running = false;
+                    if !root.composing-in-dict && comp-touch.pressed {
+                        comp-chip.hold-fired = true;
+                        root.request-add-dict(root.composing-text);
+                    }
+                }
+            }
+
             HorizontalLayout {
                 padding-left: BornoTheme.space-sm;
                 padding-right: BornoTheme.space-sm;
@@ -27,21 +137,46 @@ export component SuggestionBar inherits Rectangle {
                 Text {
                     text: root.composing-text;
                     font-size: BornoTheme.font-size-modifier + 1px;
-                    font-weight: 600;
+                    font-weight: root.composing-in-dict ? 600 : 500;
+                    font-italic: !root.composing-in-dict;
                     font-family: BornoTheme.font-bn;
-                    color: BornoTheme.accent;
+                    color: root.composing-in-dict ? BornoTheme.accent : BornoTheme.warn;
                     vertical-alignment: center;
                 }
                 if root.composing-raw != "" : Text {
                     text: root.composing-raw;
                     font-size: BornoTheme.font-size-hint;
-                    color: BornoTheme.accent.transparentize(0.3);
+                    color: (root.composing-in-dict ? BornoTheme.accent : BornoTheme.warn).transparentize(0.3);
+                    vertical-alignment: center;
+                }
+                if !root.composing-in-dict : Text {
+                    text: "+";
+                    font-size: BornoTheme.font-size-xs;
+                    font-weight: 700;
+                    color: BornoTheme.warn;
                     vertical-alignment: center;
                 }
             }
-            TouchArea {
+
+            comp-touch := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.suggestion-picked(root.composing-text); }
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down {
+                        comp-chip.hold-fired = false;
+                        if ev.button == PointerEventButton.right && !root.composing-in-dict {
+                            comp-hold.running = false;
+                            root.request-add-dict(root.composing-text);
+                        } else if ev.button == PointerEventButton.left && !root.composing-in-dict {
+                            comp-hold.running = true;
+                        }
+                    } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                        comp-hold.running = false;
+                        if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left && !comp-chip.hold-fired {
+                            root.suggestion-picked(root.composing-text);
+                        }
+                        comp-chip.hold-fired = false;
+                    }
+                }
             }
         }
 
@@ -49,26 +184,96 @@ export component SuggestionBar inherits Rectangle {
             horizontal-stretch: 1;
             spacing: BornoTheme.space-xs;
 
-            for word in root.suggestions : Rectangle {
+            for item in root.suggestions : item-chip := Rectangle {
+                private property <bool> hold-fired: false;
                 horizontal-stretch: 1;
                 height: BornoTheme.suggestion-item-height;
                 border-radius: BornoTheme.radius-md;
-                background: item-touch.has-hover ? BornoTheme.hover-tint-strong : transparent;
+                border-width: item.in-dict ? 0px : 1px;
+                border-color: item.in-dict ? transparent : BornoTheme.warn.transparentize(0.35);
+                background: !item.in-dict
+                    ? (item-touch.has-hover ? BornoTheme.warn.transparentize(0.82) : BornoTheme.warn.transparentize(0.91))
+                    : (item-touch.has-hover ? BornoTheme.hover-tint-strong : transparent);
 
-                Text {
-                    text: word;
-                    font-size: BornoTheme.font-size-suggestion;
-                    font-weight: 500;
-                    font-family: BornoTheme.font-bn;
-                    color: BornoTheme.ink;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                item-hold := Timer {
+                    interval: 420ms;
+                    running: false;
+                    triggered => {
+                        self.running = false;
+                        if !item.in-dict && item-touch.pressed {
+                            item-chip.hold-fired = true;
+                            root.request-add-dict(item.word);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 2px;
+                    alignment: center;
+                    Text {
+                        text: item.word;
+                        font-size: BornoTheme.font-size-suggestion;
+                        font-weight: item.in-dict ? 500 : 400;
+                        font-italic: !item.in-dict;
+                        font-family: BornoTheme.font-bn;
+                        color: item.in-dict ? BornoTheme.ink : BornoTheme.warn;
+                        overflow: elide;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    if !item.in-dict : Text {
+                        text: "+";
+                        font-size: BornoTheme.font-size-xs;
+                        font-weight: 700;
+                        color: BornoTheme.warn;
+                        vertical-alignment: center;
+                    }
                 }
 
                 item-touch := TouchArea {
                     mouse-cursor: pointer;
-                    clicked => { root.suggestion-picked(word); }
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down {
+                            item-chip.hold-fired = false;
+                            if ev.button == PointerEventButton.right && !item.in-dict {
+                                item-hold.running = false;
+                                root.request-add-dict(item.word);
+                            } else if ev.button == PointerEventButton.left && !item.in-dict {
+                                item-hold.running = true;
+                            }
+                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                            item-hold.running = false;
+                            if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left && !item-chip.hold-fired {
+                                root.suggestion-picked(item.word);
+                            }
+                            item-chip.hold-fired = false;
+                        }
+                    }
                 }
+            }
+        }
+
+        if root.has-more : Rectangle {
+            width: 28px;
+            height: BornoTheme.suggestion-item-height;
+            border-radius: BornoTheme.radius-md;
+            background: root.expanded
+                ? BornoTheme.accent.transparentize(0.84)
+                : (arrow-touch.has-hover ? BornoTheme.hover-tint-strong : transparent);
+
+            IconGlyph {
+                name: root.expanded ? "chevron-up" : "chevron-down";
+                icon-size: BornoTheme.icon-sm;
+                icon-color: root.expanded ? BornoTheme.accent : BornoTheme.muted-ink;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+
+            arrow-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggle-expand(); }
             }
         }
     }

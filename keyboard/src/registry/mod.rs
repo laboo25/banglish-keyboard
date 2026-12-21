@@ -1,16 +1,17 @@
 pub mod bangla_engine;
+pub mod bangla_phonetic;
+#[cfg(test)]
 pub mod layout_registry;
 pub mod state_store;
 pub mod theme_registry;
+pub mod word_dict;
 
 use bangla_engine::BanglaEngine;
-use layout_registry::LayoutRegistry;
 use state_store::PersistedState;
 use theme_registry::ThemeRegistry;
 
-/// Central registry unifying layouts, themes, Bangla engine, and persisted user state.
+/// Central registry unifying themes, Bangla engine, and persisted user state.
 pub struct AppRegistry {
-    pub layouts: LayoutRegistry,
     pub themes: ThemeRegistry,
     pub engine: BanglaEngine,
     pub state: PersistedState,
@@ -22,8 +23,8 @@ impl AppRegistry {
         let state = PersistedState::load(&themes);
         let mut engine = BanglaEngine::new();
         engine.restore_recent(state.recent_words.clone());
+        engine.restore_user_dict(state.user_dict.clone());
         Self {
-            layouts: LayoutRegistry::with_defaults(),
             themes,
             engine,
             state,
@@ -32,6 +33,7 @@ impl AppRegistry {
 
     pub fn persist_state(&mut self) {
         self.state.recent_words = self.engine.export_recent();
+        self.state.user_dict = self.engine.export_user_dict();
         self.state.save();
     }
 }

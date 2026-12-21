@@ -11,15 +11,6 @@ export component IconGlyph inherits Rectangle {
     height: root.icon-size;
     background: transparent;
 
-    if name == "grip" : Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        fill: root.icon-color;
-        commands: "M5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 17a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z";
-    }
-
     if name == "anchor" : Path {
         width: parent.width;
         height: parent.height;
@@ -157,5 +148,27 @@ export component IconGlyph inherits Rectangle {
         stroke-width: root.stroke-w;
         stroke-line-cap: round;
         commands: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01";
+    }
+
+    if name == "chevron-down" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.icon-color;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        commands: "M6 9l6 6 6-6";
+    }
+
+    if name == "chevron-up" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.icon-color;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        commands: "M18 15l-6-6-6 6";
     }
 }

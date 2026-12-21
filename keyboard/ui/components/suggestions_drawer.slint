@@ -1,0 +1,132 @@
+import { BornoTheme, SuggestionItem } from "../styles/theme.slint";
+
+// Optimized lazy suggestion drawer: only instantiated when expanded,
+// and only creates widgets for actual populated rows/cells (no hidden empty timers).
+export component SuggestionsDrawer inherits Rectangle {
+    in property <[SuggestionItem]> suggestions: [];
+    callback suggestion-picked(string);
+    callback request-add-dict(string);
+    callback close();
+
+    clip: true;
+    border-radius: BornoTheme.radius-lg;
+    background: BornoTheme.key-bg.transparentize(0.28);
+    border-width: 1px;
+    border-color: BornoTheme.border;
+
+    Flickable {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: parent.height - 12px;
+        viewport-width: self.width;
+
+        VerticalLayout {
+            width: parent.width;
+            spacing: BornoTheme.key-gap;
+
+            for row-idx in [0, 1, 2, 3, 4] : Rectangle {
+                height: row-idx * 4 < root.suggestions.length ? 36px : 0px;
+                background: transparent;
+
+                if row-idx * 4 < root.suggestions.length : HorizontalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: 36px;
+                    spacing: BornoTheme.key-gap;
+
+                    for col in [0, 1, 2, 3] : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        background: transparent;
+
+                        if row-idx * 4 + col < root.suggestions.length : cell-chip := Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: parent.height;
+                            private property <bool> hold-fired: false;
+                            private property <SuggestionItem> entry: root.suggestions[row-idx * 4 + col];
+                            border-radius: BornoTheme.radius-md;
+                            background: !self.entry.in-dict
+                                ? (cell-touch.pressed ? BornoTheme.warn.transparentize(0.78) : BornoTheme.warn.transparentize(0.90))
+                                : (cell-touch.pressed ? BornoTheme.accent.transparentize(0.80) : BornoTheme.key-bg);
+                            border-width: 1px;
+                            border-color: !self.entry.in-dict
+                                ? BornoTheme.warn.transparentize(0.32)
+                                : (cell-touch.pressed ? BornoTheme.accent : BornoTheme.border);
+
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                border-radius: parent.border-radius;
+                                background: cell-touch.has-hover && !cell-touch.pressed ? BornoTheme.hover-tint : transparent;
+                            }
+
+                            cell-hold := Timer {
+                                interval: 420ms;
+                                running: false;
+                                triggered => {
+                                    self.running = false;
+                                    if !cell-chip.entry.in-dict && cell-touch.pressed {
+                                        cell-chip.hold-fired = true;
+                                        root.request-add-dict(cell-chip.entry.word);
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                spacing: 2px;
+                                alignment: center;
+                                Text {
+                                    text: cell-chip.entry.word;
+                                    font-size: BornoTheme.font-size-suggestion;
+                                    font-weight: !cell-chip.entry.in-dict ? 400 : 500;
+                                    font-italic: !cell-chip.entry.in-dict;
+                                    font-family: BornoTheme.font-bn;
+                                    color: !cell-chip.entry.in-dict ? BornoTheme.warn : BornoTheme.ink;
+                                    overflow: elide;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                if !cell-chip.entry.in-dict : Text {
+                                    text: "+";
+                                    font-size: BornoTheme.font-size-xs;
+                                    font-weight: 700;
+                                    color: BornoTheme.warn;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            cell-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                pointer-event(ev) => {
+                                    if ev.kind == PointerEventKind.down {
+                                        cell-chip.hold-fired = false;
+                                        if ev.button == PointerEventButton.right && !cell-chip.entry.in-dict {
+                                            cell-hold.running = false;
+                                            root.request-add-dict(cell-chip.entry.word);
+                                        } else if ev.button == PointerEventButton.left && !cell-chip.entry.in-dict {
+                                            cell-hold.running = true;
+                                        }
+                                    } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                                        cell-hold.running = false;
+                                        if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left && !cell-chip.hold-fired {
+                                            root.suggestion-picked(cell-chip.entry.word);
+                                        }
+                                        cell-chip.hold-fired = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

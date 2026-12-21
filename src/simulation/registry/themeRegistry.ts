@@ -11,6 +11,7 @@ export interface KeyboardTheme {
   modifierBg: string;
   accent: string;
   accentInk: string;
+  warn: string;
   ink: string;
   mutedInk: string;
   border: string;
@@ -62,6 +63,7 @@ export function themeToCssVars(theme: KeyboardTheme): CSSProperties {
     "--kb-modifier": theme.modifierBg,
     "--kb-accent": theme.accent,
     "--kb-accent-ink": theme.accentInk,
+    "--kb-warn": theme.warn,
     "--kb-ink": theme.ink,
     "--kb-muted": theme.mutedInk,
     "--kb-border": theme.border,

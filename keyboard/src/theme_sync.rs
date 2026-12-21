@@ -99,6 +99,7 @@ pub fn apply_theme_tokens(app: &MainWindow, theme: &ThemeToken) {
     ui.set_modifier_bg(to_color(&theme.modifier_bg));
     ui.set_accent(to_color(&theme.accent));
     ui.set_accent_ink(to_color(&theme.accent_ink));
+    ui.set_warn(to_color(&theme.warn));
     ui.set_ink(to_color(&theme.ink));
     ui.set_muted_ink(to_color(&theme.muted_ink));
     ui.set_border(to_color(&theme.border));
@@ -124,14 +125,13 @@ pub fn apply_size_tier(app: &MainWindow, reg: &ThemeRegistry, tier_id: &str) {
     let Some(size) = reg.find_size(tier_id) else { return };
     let ui = app.global::<BornoTheme>();
     let base_h = window_height_for(reg, size.key_height, false);
-    let opts_h = window_height_for(reg, size.key_height, true);
     ui.set_size_tier(SharedString::from(size.id.as_str()));
     ui.set_window_width(size.width);
     ui.set_key_height(size.key_height);
     ui.set_window_height_base(base_h);
-    ui.set_window_height_options(opts_h);
+    ui.set_window_height_options(base_h);
 
-    let height = if app.get_options_open() { opts_h } else { base_h };
+    let height = base_h;
     let scale = app.window().scale_factor().max(1.0);
     app.window()
         .set_size(slint::LogicalSize::new(size.width, height).to_physical(scale));

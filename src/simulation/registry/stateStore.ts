@@ -1,3 +1,4 @@
+import { isValidDockZone, type DockZone } from "./dockRegistry";
 import type { LayoutId } from "./layoutRegistry";
 import {
   DEFAULT_OPACITY,
@@ -14,8 +15,10 @@ export interface SimulatorState {
   size: KeyboardSizeId;
   opacity: number;
   soundOn: boolean;
+  liveTyping: boolean;
   layout: Exclude<LayoutId, "bn-symbols" | "emoji">;
   docked: boolean;
+  dockZone: DockZone;
   pos: { x: number; y: number };
   darkDesktop: boolean;
 }
@@ -27,8 +30,10 @@ const DEFAULT_STATE: SimulatorState = {
   size: DEFAULT_SIZE_ID,
   opacity: DEFAULT_OPACITY,
   soundOn: true,
+  liveTyping: true,
   layout: "bn-phonetic",
   docked: true,
+  dockZone: "bottom",
   pos: { x: 180, y: 260 },
   darkDesktop: false,
 };
@@ -45,6 +50,12 @@ export function loadSimulatorState(): SimulatorState {
       parsed.layout === "bn-phonetic" ||
       parsed.layout === "bn-fixed" ||
       parsed.layout === "en-qwerty";
+    const docked = typeof parsed.docked === "boolean" ? parsed.docked : DEFAULT_STATE.docked;
+    const dockZone: DockZone = !docked
+      ? "free"
+      : isValidDockZone(parsed.dockZone)
+        ? parsed.dockZone
+        : DEFAULT_STATE.dockZone;
 
     return {
       themeId: themeValid && parsed.themeId ? parsed.themeId : DEFAULT_STATE.themeId,
@@ -54,8 +65,11 @@ export function loadSimulatorState(): SimulatorState {
           ? Math.min(1, Math.max(0.45, parsed.opacity))
           : DEFAULT_STATE.opacity,
       soundOn: typeof parsed.soundOn === "boolean" ? parsed.soundOn : DEFAULT_STATE.soundOn,
+      liveTyping:
+        typeof parsed.liveTyping === "boolean" ? parsed.liveTyping : DEFAULT_STATE.liveTyping,
       layout: layoutValid && parsed.layout ? parsed.layout : DEFAULT_STATE.layout,
-      docked: typeof parsed.docked === "boolean" ? parsed.docked : DEFAULT_STATE.docked,
+      docked,
+      dockZone,
       pos:
         parsed.pos &&
         typeof parsed.pos.x === "number" &&

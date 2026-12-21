@@ -1,9 +1,9 @@
 ; BornoBoard Windows Installer Script (Inno Setup 6 — Free & Open Source)
 ; Build locally or via GitHub Actions (.github/workflows/cargo.yml):
-;   ISCC.exe /DAppVersion=0.1.11 /DSourceExe="C:\path\to\bornoboard.exe" /O"dist-release" keyboard\installer\bornoboard.iss
+;   ISCC.exe /DAppVersion=0.7.1 /DSourceExe="C:\path\to\bornoboard.exe" /O"dist-release" keyboard\installer\bornoboard.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.1.11"
+  #define AppVersion "0.7.1"
 #endif
 
 #ifndef SourceExe
@@ -48,7 +48,7 @@ Name: "startupicon"; Description: "Launch {#AppName} automatically when Windows 
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExeName}"; Flags: ignoreversion
-Source: "..\config\themes.json"; DestDir: "{app}\config"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\config\DICTIONARY_LICENSE.md"; DestDir: "{app}\config"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Comment: "Floating Bangla Touch Keyboard"

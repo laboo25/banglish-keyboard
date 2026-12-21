@@ -1,35 +1,90 @@
 import { BornoTheme } from "../styles/theme.slint";
 import { IconGlyph } from "icon_glyph.slint";
 
-// Reusable Gboard-style key button bound strictly to BornoTheme variables.
+// Reusable Gboard-style key button with:
+// - Key press preview bubble
+// - Hold-to-repeat on Backspace (360ms delay, 70ms interval)
+// - Spacebar horizontal cursor scrubbing (slide left/right to move caret)
+// - Long-press alternate character popover (380ms hold)
 export component KeyButton inherits Rectangle {
     in property <string> label: "";
     in property <string> icon: "";
     in property <string> hint: "";
+    in property <[string]> alts: [];
     in property <bool> is-modifier: false;
     in property <bool> is-accent: false;
     in property <bool> is-space: false;
     in property <bool> is-active: false;
+    in property <bool> is-repeatable: false;
     in property <bool> show-popup: true;
     in property <length> key-height: BornoTheme.key-height;
 
     callback pressed();
+    callback alt-picked(string);
+    callback cursor-step(string);
+
+    private property <bool> alts-open: false;
+    private property <bool> long-pressed: false;
+    private property <bool> scrubbed: false;
+    private property <length> scrub-anchor-x: 0px;
 
     min-width: 28px;
     height: root.key-height;
     horizontal-stretch: 1;
     border-radius: BornoTheme.radius-key;
-    background: touch.pressed || touch.has-hover
-        ? (is-accent ? BornoTheme.accent.darker(0.08) : is-active ? BornoTheme.accent.transparentize(0.76) : BornoTheme.key-pressed-bg)
+    background: touch.pressed
+        ? (is-accent ? BornoTheme.accent.darker(0.14) : is-active ? BornoTheme.accent.transparentize(0.72) : BornoTheme.key-pressed-bg)
         : (is-accent ? BornoTheme.accent : is-active ? BornoTheme.accent.transparentize(0.84) : is-modifier ? BornoTheme.modifier-bg : BornoTheme.key-bg);
     border-width: is-active ? 1.5px : 1px;
-    border-color: is-active ? BornoTheme.accent : (is-accent ? transparent : BornoTheme.border);
-    drop-shadow-offset-y: touch.pressed ? 0px : 1px;
+    border-color: is-active
+        ? BornoTheme.accent
+        : is-accent
+            ? transparent
+            : touch.pressed
+                ? BornoTheme.accent.transparentize(0.58)
+                : BornoTheme.border;
+    drop-shadow-offset-y: 1px;
     drop-shadow-blur: 1px;
-    drop-shadow-color: is-accent ? transparent : BornoTheme.key-shadow;
-    y: touch.pressed ? 1px : 0px;
-    animate background { duration: 100ms; }
-    animate y { duration: 70ms; }
+    drop-shadow-color: is-accent || touch.pressed ? transparent : BornoTheme.key-shadow;
+    animate background { duration: 60ms; }
+    animate border-color { duration: 60ms; }
+
+    // Subtle mouse-only hover whisper (distinct from pressed/active so keys never look stuck after click/tap)
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: touch.has-hover && !touch.pressed ? BornoTheme.hover-tint : transparent;
+        animate background { duration: 60ms; }
+    }
+
+    hold-delay := Timer {
+        interval: 360ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.is-repeatable && touch.pressed {
+                repeat-timer.running = true;
+            } else if root.alts.length > 0 && touch.pressed && !root.is-modifier && !root.is-accent && !root.is-space {
+                root.long-pressed = true;
+                root.alts-open = true;
+            }
+        }
+    }
+
+    repeat-timer := Timer {
+        interval: 70ms;
+        running: false;
+        triggered => {
+            if root.is-repeatable && touch.pressed {
+                root.pressed();
+            } else {
+                self.running = false;
+            }
+        }
+    }
 
     if hint != "" : Text {
         x: parent.width - self.width - BornoTheme.key-gap;
@@ -49,21 +104,52 @@ export component KeyButton inherits Rectangle {
     }
 
     if icon == "" : Text {
-        text: root.label;
+        text: root.scrubbed && root.is-space ? "◄  ►" : root.label;
         font-size: is-space || is-modifier ? BornoTheme.font-size-modifier : BornoTheme.font-size-key;
         font-weight: is-accent || is-modifier ? 600 : 500;
         font-family: is-modifier ? BornoTheme.font-ui : BornoTheme.font-bn;
-        color: is-accent ? BornoTheme.accent-ink : is-space ? BornoTheme.muted-ink : BornoTheme.ink;
+        color: is-accent ? BornoTheme.accent-ink : root.scrubbed && root.is-space ? BornoTheme.accent : is-space ? BornoTheme.muted-ink : BornoTheme.ink;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 
     touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.pressed(); }
+        mouse-cursor: root.is-space ? ew-resize : pointer;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.long-pressed = false;
+                root.scrubbed = false;
+                if root.is-space {
+                    root.scrub-anchor-x = self.mouse-x;
+                } else if root.is-repeatable {
+                    root.pressed();
+                    hold-delay.running = true;
+                } else if root.alts.length > 0 && !root.is-modifier && !root.is-accent {
+                    hold-delay.running = true;
+                }
+            } else if ev.kind == PointerEventKind.move && root.is-space && self.pressed {
+                if self.mouse-x - root.scrub-anchor-x >= 16px {
+                    root.scrub-anchor-x += 16px;
+                    root.scrubbed = true;
+                    root.cursor-step("right");
+                } else if root.scrub-anchor-x - self.mouse-x >= 16px {
+                    root.scrub-anchor-x -= 16px;
+                    root.scrubbed = true;
+                    root.cursor-step("left");
+                }
+            } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                hold-delay.running = false;
+                repeat-timer.running = false;
+                if ev.kind == PointerEventKind.up && !root.is-repeatable && !root.long-pressed && !root.alts-open && !root.scrubbed {
+                    root.pressed();
+                }
+                root.scrubbed = false;
+            }
+        }
     }
 
-    if show-popup && touch.pressed && !is-modifier && !is-accent && !is-space && label != "" : Rectangle {
+    // Standard single-character preview bubble while pressed
+    if show-popup && touch.pressed && !root.alts-open && !is-modifier && !is-accent && !is-space && label != "" : Rectangle {
         x: (parent.width - self.width) / 2;
         y: -(BornoTheme.popup-size + BornoTheme.key-gap);
         width: BornoTheme.popup-size;
@@ -84,6 +170,78 @@ export component KeyButton inherits Rectangle {
             color: BornoTheme.ink;
             horizontal-alignment: center;
             vertical-alignment: center;
+        }
+    }
+
+    // Long-press alternate character popover
+    if root.alts-open && root.alts.length > 0 : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: -(44px + BornoTheme.key-gap);
+        height: 44px;
+        border-radius: BornoTheme.radius-lg;
+        background: BornoTheme.key-bg;
+        border-width: 1px;
+        border-color: BornoTheme.accent;
+        drop-shadow-offset-y: BornoTheme.space-sm;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: BornoTheme.popup-shadow;
+
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 2px;
+
+            for alt in root.alts : Rectangle {
+                min-width: 30px;
+                height: 36px;
+                border-radius: BornoTheme.radius-sm;
+                background: alt-touch.pressed ? BornoTheme.key-pressed-bg : alt-touch.has-hover ? BornoTheme.hover-tint : transparent;
+
+                HorizontalLayout {
+                    padding-left: 5px;
+                    padding-right: 5px;
+                    Text {
+                        text: alt;
+                        font-size: BornoTheme.font-size-key;
+                        font-weight: 500;
+                        font-family: BornoTheme.font-bn;
+                        color: BornoTheme.ink;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                alt-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.alts-open = false;
+                        root.long-pressed = false;
+                        root.alt-picked(alt);
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 24px;
+                height: 36px;
+                border-radius: BornoTheme.radius-sm;
+                background: close-touch.has-hover ? BornoTheme.hover-tint-strong : transparent;
+
+                Text {
+                    text: "×";
+                    font-size: BornoTheme.font-size-sm;
+                    color: BornoTheme.muted-ink;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                close-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.alts-open = false;
+                        root.long-pressed = false;
+                    }
+                }
+            }
         }
     }
 }

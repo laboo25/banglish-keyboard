@@ -1,7 +1,8 @@
 import { BornoTheme } from "../styles/theme.slint";
 import { KeyButton } from "key_button.slint";
 
-// Data-driven key grid matching layoutRegistry.ts (Phonetic, Fixed Bangla, EN, Symbols).
+// Data-driven key grid matching layoutRegistry.ts with hold-to-repeat Backspace,
+// Spacebar cursor scrubbing, and long-press Bangla/symbol alternates.
 export component KeyGrid inherits VerticalLayout {
     in property <string> active-layout: "bn-phonetic";
     in property <string> previous-layout: "bn-phonetic";
@@ -22,47 +23,69 @@ export component KeyGrid inherits VerticalLayout {
     if active-layout == "bn-symbols" && previous-layout != "en-qwerty" : HorizontalLayout {
         spacing: BornoTheme.key-gap;
         for pair in [
-            { l: "১", h: "1" }, { l: "২", h: "2" }, { l: "৩", h: "3" }, { l: "৪", h: "4" }, { l: "৫", h: "5" },
-            { l: "৬", h: "6" }, { l: "৭", h: "7" }, { l: "৮", h: "8" }, { l: "৯", h: "9" }, { l: "০", h: "0" },
+            { l: "১", h: "1", a: ["১", "1"] }, { l: "২", h: "2", a: ["২", "2"] },
+            { l: "৩", h: "3", a: ["৩", "3"] }, { l: "৪", h: "4", a: ["৪", "4"] },
+            { l: "৫", h: "5", a: ["৫", "5"] }, { l: "৬", h: "6", a: ["৬", "6"] },
+            { l: "৭", h: "7", a: ["৭", "7"] }, { l: "৮", h: "8", a: ["৮", "8"] },
+            { l: "৯", h: "9", a: ["৯", "9"] }, { l: "০", h: "0", a: ["০", "0"] },
         ] : KeyButton {
-            label: pair.l; hint: pair.h;
+            label: pair.l; hint: pair.h; alts: pair.a;
             pressed => { root.key-pressed(pair.l); }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
     }
     if active-layout == "bn-symbols" && previous-layout == "en-qwerty" : HorizontalLayout {
         spacing: BornoTheme.key-gap;
         for pair in [
-            { l: "1", h: "১" }, { l: "2", h: "২" }, { l: "3", h: "৩" }, { l: "4", h: "৪" }, { l: "5", h: "৫" },
-            { l: "6", h: "৬" }, { l: "7", h: "৭" }, { l: "8", h: "৮" }, { l: "9", h: "৯" }, { l: "0", h: "০" },
+            { l: "1", h: "১", a: ["1", "১"] }, { l: "2", h: "২", a: ["2", "২"] },
+            { l: "3", h: "৩", a: ["3", "৩"] }, { l: "4", h: "৪", a: ["4", "৪"] },
+            { l: "5", h: "৫", a: ["5", "৫"] }, { l: "6", h: "৬", a: ["6", "৬"] },
+            { l: "7", h: "৭", a: ["7", "৭"] }, { l: "8", h: "৮", a: ["8", "৮"] },
+            { l: "9", h: "৯", a: ["9", "৯"] }, { l: "0", h: "০", a: ["0", "০"] },
         ] : KeyButton {
-            label: pair.l; hint: pair.h;
+            label: pair.l; hint: pair.h; alts: pair.a;
             pressed => { root.key-pressed(pair.l); }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
     }
     if active-layout == "bn-fixed" : HorizontalLayout {
         spacing: BornoTheme.key-gap;
         for k in [
-            { l: "ক", s: "খ", h: "খ" }, { l: "গ", s: "ঘ", h: "ঘ" }, { l: "চ", s: "ছ", h: "ছ" },
-            { l: "জ", s: "ঝ", h: "ঝ" }, { l: "ট", s: "ঠ", h: "ঠ" }, { l: "ড", s: "ঢ", h: "ঢ" },
-            { l: "ত", s: "থ", h: "থ" }, { l: "দ", s: "ধ", h: "ধ" }, { l: "ন", s: "ণ", h: "ণ" },
-            { l: "প", s: "ফ", h: "ফ" },
+            { l: "ক", s: "খ", h: "খ", a: ["ক", "খ", "ক্ষ", "১"] },
+            { l: "গ", s: "ঘ", h: "ঘ", a: ["গ", "ঘ", "ঙ", "২"] },
+            { l: "চ", s: "ছ", h: "ছ", a: ["চ", "ছ", "৩"] },
+            { l: "জ", s: "ঝ", h: "ঝ", a: ["জ", "ঝ", "জ্ঞ", "৪"] },
+            { l: "ট", s: "ঠ", h: "ঠ", a: ["ট", "ঠ", "৫"] },
+            { l: "ড", s: "ঢ", h: "ঢ", a: ["ড", "ঢ", "ড়", "ঢ়"] },
+            { l: "ত", s: "থ", h: "থ", a: ["ত", "থ", "ৎ", "৭"] },
+            { l: "দ", s: "ধ", h: "ধ", a: ["দ", "ধ", "৮"] },
+            { l: "ন", s: "ণ", h: "ণ", a: ["ন", "ণ", "ঙ", "৯"] },
+            { l: "প", s: "ফ", h: "ফ", a: ["প", "ফ", "০"] },
         ] : KeyButton {
-            label: root.is-shifted ? k.s : k.l; hint: k.h;
+            label: root.is-shifted ? k.s : k.l; hint: k.h; alts: k.a;
             pressed => { root.key-pressed(root.is-shifted ? k.s : k.l); }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
     }
     if active-layout == "bn-phonetic" || active-layout == "en-qwerty" : HorizontalLayout {
         spacing: BornoTheme.key-gap;
         for k in [
-            { l: "q", s: "Q", bn: "ক", en: "1" }, { l: "w", s: "W", bn: "ও", en: "2" },
-            { l: "e", s: "E", bn: "ে", en: "3" }, { l: "r", s: "R", bn: "র", en: "4" },
-            { l: "t", s: "T", bn: "ত", en: "5" }, { l: "y", s: "Y", bn: "য়", en: "6" },
-            { l: "u", s: "U", bn: "ু", en: "7" }, { l: "i", s: "I", bn: "ি", en: "8" },
-            { l: "o", s: "O", bn: "ো", en: "9" }, { l: "p", s: "P", bn: "প", en: "0" },
+            { l: "q", s: "Q", bn: "ক", en: "1", a: ["ক", "ক্ষ", "১"] },
+            { l: "w", s: "W", bn: "ও", en: "2", a: ["ও", "ঔ", "২"] },
+            { l: "e", s: "E", bn: "ে", en: "3", a: ["এ", "ৈ", "৩"] },
+            { l: "r", s: "R", bn: "র", en: "4", a: ["র", "ড়", "ঢ়"] },
+            { l: "t", s: "T", bn: "ত", en: "5", a: ["ত", "ট", "থ", "ঠ"] },
+            { l: "y", s: "Y", bn: "য়", en: "6", a: ["য়", "য", "৬"] },
+            { l: "u", s: "U", bn: "ু", en: "7", a: ["ু", "ূ", "উ", "ঊ"] },
+            { l: "i", s: "I", bn: "ি", en: "8", a: ["ি", "ী", "ই", "ঈ"] },
+            { l: "o", s: "O", bn: "ো", en: "9", a: ["অ", "ও", "ৌ", "৯"] },
+            { l: "p", s: "P", bn: "প", en: "0", a: ["প", "ফ", "০"] },
         ] : KeyButton {
             label: root.is-shifted ? k.s : k.l;
             hint: active-layout == "en-qwerty" ? k.en : k.bn;
+            alts: active-layout == "en-qwerty" ? [k.en] : k.a;
             pressed => { root.key-pressed(root.is-shifted ? k.s : k.l); }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
     }
 
@@ -79,12 +102,19 @@ export component KeyGrid inherits VerticalLayout {
         padding-right: 14px;
         spacing: BornoTheme.key-gap;
         for k in [
-            { l: "ব", s: "ভ", h: "ভ" }, { l: "ম", s: "ং", h: "ং" }, { l: "য", s: "য়", h: "য়" },
-            { l: "র", s: "ড়", h: "ড়" }, { l: "ল", s: "ঃ", h: "ঃ" }, { l: "শ", s: "ষ", h: "ষ" },
-            { l: "স", s: "হ", h: "হ" }, { l: "হ", s: "ঁ", h: "ঁ" }, { l: "্", s: "ৎ", h: "হসন্ত" },
+            { l: "ব", s: "ভ", h: "ভ", a: ["ব", "ভ"] },
+            { l: "ম", s: "ং", h: "ং", a: ["ম", "ং", "ঁ"] },
+            { l: "য", s: "য়", h: "য়", a: ["য", "য়", "্য"] },
+            { l: "র", s: "ড়", h: "ড়", a: ["র", "ড়", "ঢ়", "ৃ"] },
+            { l: "ল", s: "ঃ", h: "ঃ", a: ["ল", "ঃ"] },
+            { l: "শ", s: "ষ", h: "ষ", a: ["শ", "ষ", "স"] },
+            { l: "স", s: "হ", h: "হ", a: ["স", "হ", "শ"] },
+            { l: "হ", s: "ঁ", h: "ঁ", a: ["হ", "ঁ", "ঃ"] },
+            { l: "্", s: "ৎ", h: "হসন্ত", a: ["্", "ঁ", "ং", "ঃ", "ৎ"] },
         ] : KeyButton {
-            label: root.is-shifted ? k.s : k.l; hint: k.h;
+            label: root.is-shifted ? k.s : k.l; hint: k.h; alts: k.a;
             pressed => { root.key-pressed(root.is-shifted ? k.s : k.l); }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
     }
     if active-layout == "bn-phonetic" || active-layout == "en-qwerty" : HorizontalLayout {
@@ -92,30 +122,50 @@ export component KeyGrid inherits VerticalLayout {
         padding-right: 14px;
         spacing: BornoTheme.key-gap;
         for k in [
-            { l: "a", s: "A", bn: "া" }, { l: "s", s: "S", bn: "স" }, { l: "d", s: "D", bn: "দ" },
-            { l: "f", s: "F", bn: "ফ" }, { l: "g", s: "G", bn: "গ" }, { l: "h", s: "H", bn: "হ" },
-            { l: "j", s: "J", bn: "জ" }, { l: "k", s: "K", bn: "ক" }, { l: "l", s: "L", bn: "ল" },
+            { l: "a", s: "A", bn: "া", a: ["া", "আ", "অ্যা"] },
+            { l: "s", s: "S", bn: "স", a: ["স", "শ", "ষ"] },
+            { l: "d", s: "D", bn: "দ", a: ["দ", "ড", "ধ", "ঢ"] },
+            { l: "f", s: "F", bn: "ফ", a: ["ফ", "প"] },
+            { l: "g", s: "G", bn: "গ", a: ["গ", "ঘ", "ঙ"] },
+            { l: "h", s: "H", bn: "হ", a: ["হ", "ঃ", "্"] },
+            { l: "j", s: "J", bn: "জ", a: ["জ", "ঝ", "জ্ঞ"] },
+            { l: "k", s: "K", bn: "ক", a: ["ক", "খ", "ক্ষ"] },
+            { l: "l", s: "L", bn: "ল", a: ["ল", "ৃ"] },
         ] : KeyButton {
             label: root.is-shifted ? k.s : k.l;
             hint: active-layout == "en-qwerty" ? "" : k.bn;
+            alts: active-layout == "en-qwerty" ? [] : k.a;
             pressed => { root.key-pressed(root.is-shifted ? k.s : k.l); }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
     }
 
     // Row 3
     if active-layout == "bn-symbols" : HorizontalLayout {
         spacing: BornoTheme.key-gap;
-        KeyButton { label: "="; horizontal-stretch: 1.38; pressed => { root.key-pressed("="); } }
+        KeyButton {
+            label: "=";
+            alts: ["=", "±", "×", "÷"];
+            horizontal-stretch: 1.38;
+            pressed => { root.key-pressed("="); }
+            alt-picked(ch) => { root.key-pressed(ch); }
+        }
         for ch in ["*", "\"", "'", ":", ";", "!", "?", "/"] : KeyButton {
             label: ch;
             pressed => { root.key-pressed(ch); }
         }
-        KeyButton { icon: "backspace"; is-modifier: true; horizontal-stretch: 1.48; pressed => { root.control-pressed("backspace"); } }
+        KeyButton {
+            icon: "backspace";
+            is-modifier: true;
+            is-repeatable: true;
+            horizontal-stretch: 1.48;
+            pressed => { root.control-pressed("backspace"); }
+        }
     }
     if active-layout == "bn-fixed" : HorizontalLayout {
         spacing: BornoTheme.key-gap;
         KeyButton {
-            icon: root.shift-mode == "lock" ? "capslock" : root.shift-mode == "once" ? "shift-filled" : "shift";
+            icon: root.is-shifted ? "shift-filled" : "shift";
             is-modifier: root.shift-mode != "lock";
             is-active: root.shift-mode == "once";
             is-accent: root.shift-mode == "lock";
@@ -124,14 +174,25 @@ export component KeyGrid inherits VerticalLayout {
             pressed => { root.shift-toggled(); }
         }
         for k in [
-            { l: "া", s: "আ", h: "আ" }, { l: "ি", s: "ই", h: "ই" }, { l: "ী", s: "ঈ", h: "ঈ" },
-            { l: "ু", s: "উ", h: "উ" }, { l: "ূ", s: "ঊ", h: "ঊ" }, { l: "ে", s: "এ", h: "এ" },
-            { l: "ো", s: "ও", h: "ও" },
+            { l: "া", s: "আ", h: "আ", a: ["া", "আ", "অ"] },
+            { l: "ি", s: "ই", h: "ই", a: ["ি", "ই"] },
+            { l: "ী", s: "ঈ", h: "ঈ", a: ["ী", "ঈ"] },
+            { l: "ু", s: "উ", h: "উ", a: ["ু", "উ"] },
+            { l: "ূ", s: "ঊ", h: "ঊ", a: ["ূ", "ঊ"] },
+            { l: "ে", s: "এ", h: "এ", a: ["ে", "এ", "ৈ", "ঐ"] },
+            { l: "ো", s: "ও", h: "ও", a: ["ো", "ও", "ৌ", "ঔ"] },
         ] : KeyButton {
-            label: root.is-shifted ? k.s : k.l; hint: k.h;
+            label: root.is-shifted ? k.s : k.l; hint: k.h; alts: k.a;
             pressed => { root.key-pressed(root.is-shifted ? k.s : k.l); }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
-        KeyButton { icon: "backspace"; is-modifier: true; horizontal-stretch: 1.38; pressed => { root.control-pressed("backspace"); } }
+        KeyButton {
+            icon: "backspace";
+            is-modifier: true;
+            is-repeatable: true;
+            horizontal-stretch: 1.38;
+            pressed => { root.control-pressed("backspace"); }
+        }
     }
     if active-layout == "bn-phonetic" || active-layout == "en-qwerty" : HorizontalLayout {
         spacing: BornoTheme.key-gap;
@@ -145,18 +206,30 @@ export component KeyGrid inherits VerticalLayout {
             pressed => { root.shift-toggled(); }
         }
         for k in [
-            { l: "z", s: "Z", bn: "য" }, { l: "x", s: "X", bn: "ক্স" }, { l: "c", s: "C", bn: "চ" },
-            { l: "v", s: "V", bn: "ভ" }, { l: "b", s: "B", bn: "ব" }, { l: "n", s: "N", bn: "ন" },
-            { l: "m", s: "M", bn: "ম" },
+            { l: "z", s: "Z", bn: "য", a: ["য", "্য", "ৎ"] },
+            { l: "x", s: "X", bn: "ক্স", a: ["ক্স", "ক্ষ"] },
+            { l: "c", s: "C", bn: "চ", a: ["চ", "ছ"] },
+            { l: "v", s: "V", bn: "ভ", a: ["ভ", "ব"] },
+            { l: "b", s: "B", bn: "ব", a: ["ব", "ভ"] },
+            { l: "n", s: "N", bn: "ন", a: ["ন", "ণ", "ং", "ঁ"] },
+            { l: "m", s: "M", bn: "ম", a: ["ম", "ং"] },
         ] : KeyButton {
             label: root.is-shifted ? k.s : k.l;
             hint: active-layout == "en-qwerty" ? "" : k.bn;
+            alts: active-layout == "en-qwerty" ? [] : k.a;
             pressed => { root.key-pressed(root.is-shifted ? k.s : k.l); }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
-        KeyButton { icon: "backspace"; is-modifier: true; horizontal-stretch: 1.48; pressed => { root.control-pressed("backspace"); } }
+        KeyButton {
+            icon: "backspace";
+            is-modifier: true;
+            is-repeatable: true;
+            horizontal-stretch: 1.48;
+            pressed => { root.control-pressed("backspace"); }
+        }
     }
 
-    // Row 4 — Exact 6-key bottom row matching the screenshot
+    // Row 4 — Exact 6-key bottom row with Spacebar cursor scrubbing
     HorizontalLayout {
         spacing: BornoTheme.key-gap;
 
@@ -212,11 +285,15 @@ export component KeyGrid inherits VerticalLayout {
             show-popup: false;
             horizontal-stretch: 4.1;
             pressed => { root.control-pressed("space"); }
+            cursor-step(dir) => { root.control-pressed(dir); }
         }
 
         KeyButton {
             label: active-layout == "en-qwerty" || (active-layout == "bn-symbols" && previous-layout == "en-qwerty") ? "." : "।";
             hint: active-layout == "en-qwerty" || (active-layout == "bn-symbols" && previous-layout == "en-qwerty") ? "," : ".";
+            alts: active-layout == "en-qwerty" || (active-layout == "bn-symbols" && previous-layout == "en-qwerty")
+                ? [",", "?", "!", "-"]
+                : [".", ",", "?", "!", "৳"];
             horizontal-stretch: 1.0;
             pressed => {
                 root.key-pressed(
@@ -225,6 +302,7 @@ export component KeyGrid inherits VerticalLayout {
                         : "।"
                 );
             }
+            alt-picked(ch) => { root.key-pressed(ch); }
         }
 
         KeyButton {

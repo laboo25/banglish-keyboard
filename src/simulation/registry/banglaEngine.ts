@@ -1,56 +1,26 @@
 // Mirrors keyboard/src/registry/bangla_engine.rs 1:1.
 // Reference spec: OmicronLab Avro Phonetic / OpenBangla Keyboard (open source).
+import {
+  BANGLA_DICTIONARY,
+  BANGLA_WORDS,
+  ENGLISH_DICTIONARY,
+  addUserDictEntry,
+  isWordInDictionary,
+  loadUserDict,
+  matchAsciiCasing,
+  normalizeBangla,
+  saveUserDict,
+  type UserDictEntry,
+} from "./wordDict";
 
-const BANGLA_DICTIONARY: ReadonlyArray<readonly [string, string]> = [
-  ["ami", "আমি"],
-  ["amra", "আমরা"],
-  ["amar", "আমার"],
-  ["apni", "আপনি"],
-  ["apnar", "আপনার"],
-  ["tumi", "তুমি"],
-  ["tomar", "তোমার"],
-  ["bangla", "বাংলা"],
-  ["bangladesh", "বাংলাদেশ"],
-  ["bhasha", "ভাষা"],
-  ["likhi", "লিখি"],
-  ["likhte", "লিখতে"],
-  ["bhalo", "ভালো"],
-  ["dhonnobad", "ধন্যবাদ"],
-  ["shuvo", "শুভ"],
-  ["shokal", "সকাল"],
-  ["raat", "রাত"],
-  ["kemon", "কেমন"],
-  ["achen", "আছেন"],
-  ["achi", "আছি"],
-  ["kotha", "কথা"],
-  ["boi", "বই"],
-  ["desh", "দেশ"],
-  ["sonar", "সোনার"],
-  ["computer", "কম্পিউটার"],
-  ["keyboard", "কীবোর্ড"],
-  ["windows", "উইন্ডোজ"],
-  ["prem", "প্রেম"],
-  ["shanti", "শান্তি"],
-  ["shopno", "স্বপ্ন"],
-  ["manush", "মানুষ"],
-  ["bondhu", "বন্ধু"],
-  ["shomoy", "সময়"],
-  ["shobdo", "শব্দ"],
-  ["kintu", "কিন্তু"],
-  ["nomoskar", "নমস্কার"],
-  ["salam", "সালাম"],
-  ["kobita", "কবিতা"],
-  ["gaan", "গান"],
-  ["jibon", "জীবন"],
-  ["choto", "ছোট"],
-  ["boro", "বড়"],
-  ["sundor", "সুন্দর"],
-  ["shohoz", "সহজ"],
-  ["bishwo", "বিশ্ব"],
-  ["borno", "বর্ণ"],
-  ["gram", "গ্রাম"],
-  ["sotyo", "সত্য"],
-];
+export {
+  addUserDictEntry,
+  isWordInDictionary,
+  loadUserDict,
+  normalizeBangla,
+  saveUserDict,
+  type UserDictEntry,
+};
 
 type TokenKind = "cons" | "vowel" | "other";
 
@@ -80,6 +50,18 @@ const SPECIAL_PATTERNS: ReadonlyArray<readonly [string, string, string, TokenKin
   ["Sh", "ষ", "ষ", "cons", true],
   ["rr", "ড়", "ড়", "cons", false],
   ["Rh", "ঢ়", "ঢ়", "cons", false],
+  ["aZa", "্যা", "অ্যা", "vowel", false],
+  ["AZa", "্যা", "অ্যা", "vowel", false],
+  ["aZ", "্যা", "অ্যা", "vowel", false],
+  ["AZ", "্যা", "অ্যা", "vowel", false],
+  ["oZ", "্য", "অ্য", "vowel", false],
+  ["aa", "া", "আ", "vowel", false],
+  ["Aa", "া", "আ", "vowel", false],
+  ["AA", "া", "আ", "vowel", false],
+  ["ee", "ী", "ঈ", "vowel", false],
+  ["ii", "ী", "ঈ", "vowel", false],
+  ["oo", "ু", "উ", "vowel", false],
+  ["uu", "ূ", "ঊ", "vowel", false],
   ["oi", "ৈ", "ঐ", "vowel", false],
   ["OI", "ৈ", "ঐ", "vowel", false],
   ["ou", "ৌ", "ঔ", "vowel", false],
@@ -279,12 +261,18 @@ export function recordRecentWord(
     .replace(/^[^\p{L}\p{N}\u0980-\u09FF]+|[^\p{L}\p{N}\u0980-\u09FF]+$/gu, "");
   if ([...cleaned].length < 2) return entries;
 
+  const isAscii = /^[\x00-\x7F]+$/.test(cleaned);
+  const lower = isAscii ? cleaned.toLowerCase() : "";
   const now = Date.now();
-  const existing = entries.find((e) => e.word === cleaned);
+  const existing = entries.find((e) =>
+    isAscii && /^[\x00-\x7F]+$/.test(e.word)
+      ? e.word.toLowerCase() === lower
+      : e.word === cleaned
+  );
   let next: RecentWordEntry[];
   if (existing) {
     next = entries.map((e) =>
-      e.word === cleaned ? { ...e, count: e.count + 1, lastUsed: now } : e
+      e === existing ? { word: cleaned, count: e.count + 1, lastUsed: now } : e
     );
   } else {
     next = [...entries, { word: cleaned, count: 1, lastUsed: now }];
@@ -300,6 +288,97 @@ function rankRecentWords(entries: RecentWordEntry[]): RecentWordEntry[] {
   return [...entries].sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed);
 }
 
+/** Normalizes common phonetic variants (`aap`/`app` -> `ap`, `bhasha`/`bhasa` -> `vasa`). */
+export function phoneticSkeleton(input: string): string {
+  const replaced = input
+    .toLowerCase()
+    .replaceAll("ph", "f")
+    .replaceAll("bh", "v")
+    .replaceAll("sh", "s")
+    .replaceAll("kh", "k")
+    .replaceAll("gh", "g")
+    .replaceAll("th", "t")
+    .replaceAll("dh", "d")
+    .replaceAll("ch", "c")
+    .replaceAll("ck", "k")
+    .replaceAll("ee", "i")
+    .replaceAll("oo", "u")
+    .replaceAll("aa", "a")
+    .replaceAll("q", "k")
+    .replaceAll("z", "j")
+    .replaceAll("w", "u");
+  let out = "";
+  let last = "";
+  for (const ch of replaced) {
+    if (ch !== last) {
+      out += ch;
+      last = ch;
+    }
+  }
+  return out;
+}
+
+/**
+ * Suggestions for Fixed Bangla (`bn-fixed`) and English (`en-qwerty`) while typing `plainWord`.
+ * Always prioritizes most-used recent words -> user custom dict -> embedded BN or EN dictionary.
+ */
+export function getPlainSuggestions(
+  plainWord: string,
+  recentWords: RecentWordEntry[] = [],
+  includeBnDictOrMode: boolean | "bn" | "en" | "none" = false,
+  userDict: UserDictEntry[] = []
+): string[] {
+  const mode =
+    includeBnDictOrMode === true ? "bn" : includeBnDictOrMode === false ? "none" : includeBnDictOrMode;
+  const rankedRecent = rankRecentWords(recentWords);
+  if (!plainWord) {
+    return rankedRecent.slice(0, 5).map((r) => r.word);
+  }
+  const MAX_TYPING_SUGGESTIONS = 18;
+  const lower = plainWord.toLowerCase();
+  const isPlainAscii = /^[\x00-\x7F]+$/.test(plainWord);
+  const normPlain = isPlainAscii ? "" : normalizeBangla(plainWord);
+  const results: string[] = [];
+
+  const pushUnique = (raw: string): boolean => {
+    const candidate = matchAsciiCasing(plainWord, raw);
+    const dup = results.some((r) =>
+      isPlainAscii && /^[\x00-\x7F]+$/.test(r) && /^[\x00-\x7F]+$/.test(candidate)
+        ? r.toLowerCase() === candidate.toLowerCase()
+        : r === candidate
+    );
+    if (!dup) results.push(candidate);
+    return results.length >= MAX_TYPING_SUGGESTIONS;
+  };
+
+  for (const entry of rankedRecent) {
+    const matches =
+      isPlainAscii && /^[\x00-\x7F]+$/.test(entry.word)
+        ? entry.word.toLowerCase().startsWith(lower)
+        : normalizeBangla(entry.word).startsWith(normPlain);
+    if (matches && pushUnique(entry.word)) return results;
+  }
+
+  for (const entry of userDict) {
+    const matches =
+      isPlainAscii && /^[\x00-\x7F]+$/.test(entry.word)
+        ? entry.word.toLowerCase().startsWith(lower)
+        : normalizeBangla(entry.word).startsWith(normPlain);
+    if (matches && pushUnique(entry.word)) return results;
+  }
+
+  if (mode === "bn") {
+    for (const bn of BANGLA_WORDS) {
+      if (bn.startsWith(normPlain) && pushUnique(bn)) break;
+    }
+  } else if (mode === "en" && isPlainAscii) {
+    for (const en of ENGLISH_DICTIONARY) {
+      if (en.startsWith(lower) && pushUnique(en)) break;
+    }
+  }
+  return results;
+}
+
 /**
  * Returns live phonetic + matching recent/dictionary candidates while typing.
  * When idle (empty buffer), returns only the user's recent most-used words
@@ -307,7 +386,8 @@ function rankRecentWords(entries: RecentWordEntry[]): RecentWordEntry[] {
  */
 export function getBanglaSuggestions(
   buffer: string,
-  recentWords: RecentWordEntry[] = []
+  recentWords: RecentWordEntry[] = [],
+  userDict: UserDictEntry[] = []
 ): string[] {
   const rankedRecent = rankRecentWords(recentWords);
   if (!buffer) {
@@ -315,20 +395,82 @@ export function getBanglaSuggestions(
   }
 
   const lower = buffer.toLowerCase();
+  const skel = phoneticSkeleton(lower);
   const primary = transliterateBangla(buffer);
   const results = [primary];
 
+  const MAX_TYPING_SUGGESTIONS = 18;
+  const allDict: ReadonlyArray<readonly [string, string]> = [
+    ...userDict.map((e) => [e.latin, e.word] as const),
+    ...BANGLA_DICTIONARY,
+  ];
+
+  // Match dictionary entries for this phonetic input so user's MOST-USED words jump straight up
+  const dictMatch = (bn: string): boolean =>
+    allDict.some(([latin, word]) => {
+      if (word !== bn) return false;
+      return (
+        (latin.length > 0 && latin === lower) ||
+        (skel.length > 0 && latin.length > 0 && phoneticSkeleton(latin) === skel) ||
+        (latin.length > 0 && latin.startsWith(lower)) ||
+        word.startsWith(primary) ||
+        (skel.length >= 2 && latin.length > 0 && phoneticSkeleton(latin).startsWith(skel))
+      );
+    });
+
+  // 1. Most-used recent words matching prefix OR matching this phonetic dictionary input
   for (const entry of rankedRecent) {
-    if (entry.word.startsWith(primary) && !results.includes(entry.word)) {
+    const matchesRecent =
+      entry.word.startsWith(primary) ||
+      entry.word.toLowerCase().startsWith(lower) ||
+      dictMatch(entry.word);
+    if (matchesRecent && !results.includes(entry.word)) {
       results.push(entry.word);
-      if (results.length >= 5) return results;
+      if (results.length >= MAX_TYPING_SUGGESTIONS) return results;
     }
   }
 
-  for (const [latin, bn] of BANGLA_DICTIONARY) {
-    if (latin.startsWith(lower) && !results.includes(bn)) {
+  // 2. Exact Latin dictionary hits first (user custom + built-in)
+  for (const [latin, bn] of allDict) {
+    if (latin && latin === lower && !results.includes(bn)) {
       results.push(bn);
-      if (results.length >= 5) break;
+      if (results.length >= MAX_TYPING_SUGGESTIONS) return results;
+    }
+  }
+
+  // 3. Exact phonetic-skeleton hits (e.g. "aap"/"Aap"/"app" -> "অ্যাপ", "dhonobad" -> "ধন্যবাদ")
+  if (skel) {
+    for (const [latin, bn] of allDict) {
+      if (latin && phoneticSkeleton(latin) === skel && !results.includes(bn)) {
+        results.push(bn);
+        if (results.length >= MAX_TYPING_SUGGESTIONS) return results;
+      }
+    }
+  }
+
+  // 4. Prefix matches in curated Avro pairs (Latin or Bangla prefix)
+  for (const [latin, bn] of allDict) {
+    if (((latin && latin.startsWith(lower)) || bn.startsWith(primary)) && !results.includes(bn)) {
+      results.push(bn);
+      if (results.length >= MAX_TYPING_SUGGESTIONS) return results;
+    }
+  }
+
+  // 5. Prefix matches across full 34k frequency-ordered Bangla dictionary
+  for (const bn of BANGLA_WORDS) {
+    if (bn.startsWith(primary) && !results.includes(bn)) {
+      results.push(bn);
+      if (results.length >= MAX_TYPING_SUGGESTIONS) return results;
+    }
+  }
+
+  // 6. Phonetic-skeleton prefix matches for relaxed spelling variants
+  if (skel.length >= 2) {
+    for (const [latin, bn] of allDict) {
+      if (latin && phoneticSkeleton(latin).startsWith(skel) && !results.includes(bn)) {
+        results.push(bn);
+        if (results.length >= MAX_TYPING_SUGGESTIONS) break;
+      }
     }
   }
   return results;
