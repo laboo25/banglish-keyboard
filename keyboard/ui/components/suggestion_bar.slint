@@ -106,11 +106,15 @@ export component SuggestionBar inherits Rectangle {
     if root.pending-dict-word == "" : HorizontalLayout {
         padding-left: BornoTheme.space-sm;
         padding-right: BornoTheme.space-sm;
+        padding-top: 2px;
+        padding-bottom: 2px;
         spacing: BornoTheme.key-gap;
 
         if composing-text != "" : comp-chip := Rectangle {
             private property <bool> hold-fired: false;
+            horizontal-stretch: 0;
             min-width: 68px;
+            max-width: 220px;
             border-radius: BornoTheme.radius-md;
             border-width: root.composing-in-dict ? 0px : 1px;
             border-color: root.composing-in-dict ? transparent : BornoTheme.warn.transparentize(0.3);
@@ -131,9 +135,10 @@ export component SuggestionBar inherits Rectangle {
             }
 
             HorizontalLayout {
-                padding-left: BornoTheme.space-sm;
-                padding-right: BornoTheme.space-sm;
-                spacing: BornoTheme.key-gap;
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 5px;
+                alignment: center;
                 Text {
                     text: root.composing-text;
                     font-size: BornoTheme.font-size-modifier + 1px;
@@ -141,6 +146,7 @@ export component SuggestionBar inherits Rectangle {
                     font-italic: !root.composing-in-dict;
                     font-family: BornoTheme.font-bn;
                     color: root.composing-in-dict ? BornoTheme.accent : BornoTheme.warn;
+                    overflow: elide;
                     vertical-alignment: center;
                 }
                 if root.composing-raw != "" : Text {
@@ -180,13 +186,19 @@ export component SuggestionBar inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        if root.suggestions.length == 0 : Rectangle {
+            horizontal-stretch: 1;
+            background: transparent;
+        }
+
+        if root.suggestions.length > 0 : HorizontalLayout {
             horizontal-stretch: 1;
             spacing: BornoTheme.space-xs;
 
             for item in root.suggestions : item-chip := Rectangle {
                 private property <bool> hold-fired: false;
                 horizontal-stretch: 1;
+                max-width: 170px;
                 height: BornoTheme.suggestion-item-height;
                 border-radius: BornoTheme.radius-md;
                 border-width: item.in-dict ? 0px : 1px;

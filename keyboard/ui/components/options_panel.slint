@@ -1,7 +1,7 @@
 import { BornoTheme } from "../styles/theme.slint";
 
-// In-place Theme & Settings tab filling the exact keyboard area without resizing the window.
-// Every row fits comfortably even at compact 436px width.
+// Polished in-place Theme & Settings tab filling the exact keyboard area without resizing the window.
+// Uses full-width segmented tracks (no alignment:start!) so every button stays balanced from 436px to 820px.
 export component OptionsPanel inherits Rectangle {
     in property <bool> live-typing: true;
     in property <string> dock-zone: "bottom";
@@ -14,7 +14,7 @@ export component OptionsPanel inherits Rectangle {
 
     clip: true;
     border-radius: BornoTheme.radius-lg;
-    background: BornoTheme.key-bg.transparentize(0.24);
+    background: BornoTheme.key-bg.transparentize(0.20);
     border-width: 1px;
     border-color: BornoTheme.border;
 
@@ -27,247 +27,406 @@ export component OptionsPanel inherits Rectangle {
 
         VerticalLayout {
             width: parent.width;
-            padding: 10px;
-            spacing: BornoTheme.space-sm;
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-top: 9px;
+            padding-bottom: 9px;
+            spacing: 8px;
 
-        // Tab header
-        HorizontalLayout {
-            spacing: BornoTheme.space-sm;
-            alignment: space-between;
-
-            Text {
-                text: "Theme & Settings";
-                font-size: BornoTheme.font-size-modifier;
-                font-weight: 600;
-                font-family: BornoTheme.font-ui;
-                color: BornoTheme.ink;
-                vertical-alignment: center;
-            }
-
-            Rectangle {
-                height: 26px;
-                border-radius: BornoTheme.radius-sm;
-                background: back-touch.pressed ? BornoTheme.key-pressed-bg : BornoTheme.modifier-bg;
-                border-width: 1px;
-                border-color: back-touch.pressed ? BornoTheme.accent.transparentize(0.58) : BornoTheme.border;
-                animate background { duration: 60ms; }
-                Rectangle {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width;
-                    height: parent.height;
-                    border-radius: parent.border-radius;
-                    background: back-touch.has-hover && !back-touch.pressed ? BornoTheme.hover-tint : transparent;
-                }
-
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    Text {
-                        text: "Back to Keys";
-                        font-size: BornoTheme.font-size-xs;
-                        font-weight: 600;
-                        font-family: BornoTheme.font-ui;
-                        color: BornoTheme.ink;
-                        vertical-alignment: center;
-                    }
-                }
-                back-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.close(); }
-                }
-            }
-        }
-
-        // Theme selector
-        HorizontalLayout {
-            spacing: BornoTheme.space-xs;
-            alignment: start;
-
-            Text {
-                width: 44px;
-                text: "Theme";
-                font-size: BornoTheme.font-size-xs;
-                font-weight: 500;
-                font-family: BornoTheme.font-ui;
-                color: BornoTheme.muted-ink;
-                vertical-alignment: center;
-            }
-
-            for item in BornoTheme.theme-options : Rectangle {
+            // Header bar
+            HorizontalLayout {
                 height: 28px;
-                horizontal-stretch: 1;
-                border-radius: BornoTheme.radius-sm;
-                background: BornoTheme.active-theme == item.id ? BornoTheme.modifier-bg : (t-touch.has-hover ? BornoTheme.hover-tint-strong : transparent);
-                border-width: 1px;
-                border-color: BornoTheme.active-theme == item.id ? BornoTheme.accent : BornoTheme.border.transparentize(0.5);
-                animate background { duration: 75ms; }
+                spacing: BornoTheme.space-sm;
 
                 Text {
-                    text: item.label;
-                    font-size: BornoTheme.font-size-xs;
-                    font-weight: BornoTheme.active-theme == item.id ? 600 : 500;
-                    font-family: BornoTheme.font-ui;
-                    color: BornoTheme.ink;
-                    overflow: elide;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                t-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.theme-selected(item.id); }
-                }
-            }
-        }
-
-        // Size tier selector (dedicated full row so 436px never cramps)
-        HorizontalLayout {
-            spacing: BornoTheme.space-xs;
-            alignment: start;
-
-            Text {
-                width: 44px;
-                text: "Size";
-                font-size: BornoTheme.font-size-xs;
-                font-weight: 500;
-                font-family: BornoTheme.font-ui;
-                color: BornoTheme.muted-ink;
-                vertical-alignment: center;
-            }
-
-            for tier in BornoTheme.size-options : Rectangle {
-                height: 26px;
-                horizontal-stretch: 1;
-                border-radius: BornoTheme.radius-sm;
-                background: BornoTheme.size-tier == tier.id ? BornoTheme.modifier-bg : (s-touch.has-hover ? BornoTheme.hover-tint-strong : transparent);
-                border-width: 1px;
-                border-color: BornoTheme.size-tier == tier.id ? BornoTheme.accent : BornoTheme.border.transparentize(0.5);
-                animate background { duration: 75ms; }
-
-                Text {
-                    text: tier.label;
-                    font-size: BornoTheme.font-size-xs;
-                    font-weight: BornoTheme.size-tier == tier.id ? 600 : 500;
-                    font-family: BornoTheme.font-ui;
-                    color: BornoTheme.ink;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                s-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.size-changed(tier.id); }
-                }
-            }
-        }
-
-        // Opacity steps + Live/Safe mode toggle
-        HorizontalLayout {
-            spacing: BornoTheme.space-xs;
-            alignment: start;
-
-            Text {
-                width: 44px;
-                text: "Glass";
-                font-size: BornoTheme.font-size-xs;
-                font-weight: 500;
-                font-family: BornoTheme.font-ui;
-                color: BornoTheme.muted-ink;
-                vertical-alignment: center;
-            }
-
-            for step in BornoTheme.opacity-options : Rectangle {
-                height: 26px;
-                horizontal-stretch: 1;
-                border-radius: BornoTheme.radius-sm;
-                background: abs(BornoTheme.surface-opacity - step.value) < 0.03 ? BornoTheme.modifier-bg : (o-touch.has-hover ? BornoTheme.hover-tint-strong : transparent);
-                border-width: 1px;
-                border-color: abs(BornoTheme.surface-opacity - step.value) < 0.03 ? BornoTheme.accent : BornoTheme.border.transparentize(0.5);
-                animate background { duration: 75ms; }
-
-                Text {
-                    text: step.label;
-                    font-size: BornoTheme.font-size-hint;
-                    font-weight: abs(BornoTheme.surface-opacity - step.value) < 0.03 ? 600 : 400;
-                    color: BornoTheme.ink;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                o-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.opacity-changed(step.value); }
-                }
-            }
-
-            Rectangle {
-                height: 26px;
-                min-width: 56px;
-                border-radius: BornoTheme.radius-sm;
-                background: root.live-typing ? BornoTheme.accent.transparentize(0.84) : transparent;
-                border-width: 1px;
-                border-color: root.live-typing ? BornoTheme.accent : BornoTheme.border;
-                animate background { duration: 75ms; }
-
-                Text {
-                    text: root.live-typing ? "Live" : "Safe";
-                    font-size: BornoTheme.font-size-xs;
+                    horizontal-stretch: 1;
+                    text: "Theme & Settings";
+                    font-size: BornoTheme.font-size-modifier + 1px;
                     font-weight: 600;
                     font-family: BornoTheme.font-ui;
-                    color: root.live-typing ? BornoTheme.accent : BornoTheme.muted-ink;
-                    horizontal-alignment: center;
+                    color: BornoTheme.ink;
                     vertical-alignment: center;
                 }
-                mode-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.live-typing-toggled(); }
+
+                Rectangle {
+                    horizontal-stretch: 0;
+                    height: 28px;
+                    min-width: 92px;
+                    border-radius: BornoTheme.radius-sm;
+                    background: back-touch.pressed ? BornoTheme.key-pressed-bg : BornoTheme.modifier-bg;
+                    border-width: 1px;
+                    border-color: back-touch.pressed ? BornoTheme.accent.transparentize(0.5) : BornoTheme.border;
+                    animate background { duration: 60ms; }
+
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        border-radius: parent.border-radius;
+                        background: back-touch.has-hover && !back-touch.pressed ? BornoTheme.hover-tint : transparent;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: center;
+                        Text {
+                            text: "Back to Keys";
+                            font-size: BornoTheme.font-size-xs;
+                            font-weight: 600;
+                            font-family: BornoTheme.font-ui;
+                            color: BornoTheme.ink;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    back-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
                 }
             }
-        }
 
-        // Dock zone presets
-        HorizontalLayout {
-            spacing: BornoTheme.space-xs;
-            alignment: start;
-
-            Text {
-                width: 44px;
-                text: "Dock";
-                font-size: BornoTheme.font-size-xs;
-                font-weight: 500;
-                font-family: BornoTheme.font-ui;
-                color: BornoTheme.muted-ink;
-                vertical-alignment: center;
+            // Subtle divider
+            Rectangle {
+                height: 1px;
+                background: BornoTheme.border.transparentize(0.45);
             }
 
-            for zone in [
-                { id: "bottom-left", label: "Left" },
-                { id: "bottom", label: "Center" },
-                { id: "bottom-right", label: "Right" },
-                { id: "top-left", label: "Top-L" },
-                { id: "top-right", label: "Top-R" },
-            ] : Rectangle {
-                height: 26px;
-                horizontal-stretch: 1;
-                border-radius: BornoTheme.radius-sm;
-                background: root.dock-zone == zone.id ? BornoTheme.modifier-bg : (d-touch.has-hover ? BornoTheme.hover-tint-strong : transparent);
-                border-width: 1px;
-                border-color: root.dock-zone == zone.id ? BornoTheme.accent : BornoTheme.border.transparentize(0.5);
-                animate background { duration: 75ms; }
+            // Row 1: Theme selector (4 equal segments filling full row)
+            HorizontalLayout {
+                height: 32px;
+                spacing: 10px;
 
                 Text {
-                    text: zone.label;
-                    font-size: BornoTheme.font-size-hint;
-                    font-weight: root.dock-zone == zone.id ? 600 : 500;
+                    horizontal-stretch: 0;
+                    width: 46px;
+                    text: "Theme";
+                    font-size: BornoTheme.font-size-xs;
+                    font-weight: 500;
                     font-family: BornoTheme.font-ui;
-                    color: root.dock-zone == zone.id ? BornoTheme.ink : BornoTheme.muted-ink;
-                    horizontal-alignment: center;
+                    color: BornoTheme.muted-ink;
                     vertical-alignment: center;
                 }
-                d-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.dock-zone-selected(zone.id); }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: BornoTheme.radius-md;
+                    background: BornoTheme.modifier-bg.transparentize(0.45);
+                    border-width: 1px;
+                    border-color: BornoTheme.border.transparentize(0.45);
+
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+
+                        for item in BornoTheme.theme-options : Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: BornoTheme.radius-sm;
+                            background: t-touch.pressed
+                                ? BornoTheme.key-pressed-bg
+                                : (BornoTheme.active-theme == item.id ? BornoTheme.key-bg : transparent);
+                            border-width: 1px;
+                            border-color: BornoTheme.active-theme == item.id ? BornoTheme.accent : transparent;
+                            animate background { duration: 70ms; }
+
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                border-radius: parent.border-radius;
+                                background: t-touch.has-hover && !t-touch.pressed && BornoTheme.active-theme != item.id
+                                    ? BornoTheme.hover-tint : transparent;
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                alignment: center;
+                                Text {
+                                    text: item.label;
+                                    font-size: BornoTheme.font-size-xs;
+                                    font-weight: BornoTheme.active-theme == item.id ? 600 : 500;
+                                    font-family: BornoTheme.font-ui;
+                                    color: BornoTheme.active-theme == item.id ? BornoTheme.accent : BornoTheme.ink;
+                                    overflow: elide;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            t-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.theme-selected(item.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Row 2: Size tier selector (3 equal segments)
+            HorizontalLayout {
+                height: 32px;
+                spacing: 10px;
+
+                Text {
+                    horizontal-stretch: 0;
+                    width: 46px;
+                    text: "Size";
+                    font-size: BornoTheme.font-size-xs;
+                    font-weight: 500;
+                    font-family: BornoTheme.font-ui;
+                    color: BornoTheme.muted-ink;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: BornoTheme.radius-md;
+                    background: BornoTheme.modifier-bg.transparentize(0.45);
+                    border-width: 1px;
+                    border-color: BornoTheme.border.transparentize(0.45);
+
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+
+                        for tier in BornoTheme.size-options : Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: BornoTheme.radius-sm;
+                            background: s-touch.pressed
+                                ? BornoTheme.key-pressed-bg
+                                : (BornoTheme.size-tier == tier.id ? BornoTheme.key-bg : transparent);
+                            border-width: 1px;
+                            border-color: BornoTheme.size-tier == tier.id ? BornoTheme.accent : transparent;
+                            animate background { duration: 70ms; }
+
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                border-radius: parent.border-radius;
+                                background: s-touch.has-hover && !s-touch.pressed && BornoTheme.size-tier != tier.id
+                                    ? BornoTheme.hover-tint : transparent;
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                alignment: center;
+                                Text {
+                                    text: tier.label;
+                                    font-size: BornoTheme.font-size-xs;
+                                    font-weight: BornoTheme.size-tier == tier.id ? 600 : 500;
+                                    font-family: BornoTheme.font-ui;
+                                    color: BornoTheme.size-tier == tier.id ? BornoTheme.accent : BornoTheme.ink;
+                                    overflow: elide;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            s-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.size-changed(tier.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Row 3: Glass opacity steps + Live/Safe mode pill
+            HorizontalLayout {
+                height: 32px;
+                spacing: 10px;
+
+                Text {
+                    horizontal-stretch: 0;
+                    width: 46px;
+                    text: "Glass";
+                    font-size: BornoTheme.font-size-xs;
+                    font-weight: 500;
+                    font-family: BornoTheme.font-ui;
+                    color: BornoTheme.muted-ink;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: BornoTheme.radius-md;
+                    background: BornoTheme.modifier-bg.transparentize(0.45);
+                    border-width: 1px;
+                    border-color: BornoTheme.border.transparentize(0.45);
+
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+
+                        for step in BornoTheme.opacity-options : Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: BornoTheme.radius-sm;
+                            background: o-touch.pressed
+                                ? BornoTheme.key-pressed-bg
+                                : (abs(BornoTheme.surface-opacity - step.value) < 0.03 ? BornoTheme.key-bg : transparent);
+                            border-width: 1px;
+                            border-color: abs(BornoTheme.surface-opacity - step.value) < 0.03 ? BornoTheme.accent : transparent;
+                            animate background { duration: 70ms; }
+
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                border-radius: parent.border-radius;
+                                background: o-touch.has-hover && !o-touch.pressed && abs(BornoTheme.surface-opacity - step.value) >= 0.03
+                                    ? BornoTheme.hover-tint : transparent;
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 4px;
+                                padding-right: 4px;
+                                alignment: center;
+                                Text {
+                                    text: step.label;
+                                    font-size: BornoTheme.font-size-xs;
+                                    font-weight: abs(BornoTheme.surface-opacity - step.value) < 0.03 ? 600 : 500;
+                                    font-family: BornoTheme.font-ui;
+                                    color: abs(BornoTheme.surface-opacity - step.value) < 0.03 ? BornoTheme.accent : BornoTheme.ink;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            o-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.opacity-changed(step.value); }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 0;
+                    min-width: 72px;
+                    border-radius: BornoTheme.radius-md;
+                    background: mode-touch.pressed
+                        ? BornoTheme.key-pressed-bg
+                        : (root.live-typing ? BornoTheme.accent.transparentize(0.84) : BornoTheme.modifier-bg.transparentize(0.45));
+                    border-width: 1px;
+                    border-color: root.live-typing ? BornoTheme.accent : BornoTheme.border;
+                    animate background { duration: 70ms; }
+
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        border-radius: parent.border-radius;
+                        background: mode-touch.has-hover && !mode-touch.pressed ? BornoTheme.hover-tint : transparent;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        alignment: center;
+                        Text {
+                            text: root.live-typing ? "Live" : "Safe";
+                            font-size: BornoTheme.font-size-xs;
+                            font-weight: 600;
+                            font-family: BornoTheme.font-ui;
+                            color: root.live-typing ? BornoTheme.accent : BornoTheme.muted-ink;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    mode-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.live-typing-toggled(); }
+                    }
+                }
+            }
+
+            // Row 4: Dock zone selector (5 equal segments filling full row)
+            HorizontalLayout {
+                height: 32px;
+                spacing: 10px;
+
+                Text {
+                    horizontal-stretch: 0;
+                    width: 46px;
+                    text: "Dock";
+                    font-size: BornoTheme.font-size-xs;
+                    font-weight: 500;
+                    font-family: BornoTheme.font-ui;
+                    color: BornoTheme.muted-ink;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: BornoTheme.radius-md;
+                    background: BornoTheme.modifier-bg.transparentize(0.45);
+                    border-width: 1px;
+                    border-color: BornoTheme.border.transparentize(0.45);
+
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+
+                        for zone in [
+                            { id: "bottom-left", label: "Left" },
+                            { id: "bottom", label: "Center" },
+                            { id: "bottom-right", label: "Right" },
+                            { id: "top-left", label: "Top-L" },
+                            { id: "top-right", label: "Top-R" },
+                        ] : Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: BornoTheme.radius-sm;
+                            background: d-touch.pressed
+                                ? BornoTheme.key-pressed-bg
+                                : (root.dock-zone == zone.id ? BornoTheme.key-bg : transparent);
+                            border-width: 1px;
+                            border-color: root.dock-zone == zone.id ? BornoTheme.accent : transparent;
+                            animate background { duration: 70ms; }
+
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: parent.width;
+                                height: parent.height;
+                                border-radius: parent.border-radius;
+                                background: d-touch.has-hover && !d-touch.pressed && root.dock-zone != zone.id
+                                    ? BornoTheme.hover-tint : transparent;
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 4px;
+                                padding-right: 4px;
+                                alignment: center;
+                                Text {
+                                    text: zone.label;
+                                    font-size: BornoTheme.font-size-xs;
+                                    font-weight: root.dock-zone == zone.id ? 600 : 500;
+                                    font-family: BornoTheme.font-ui;
+                                    color: root.dock-zone == zone.id ? BornoTheme.accent : BornoTheme.muted-ink;
+                                    overflow: elide;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            d-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.dock-zone-selected(zone.id); }
+                            }
+                        }
+                    }
                 }
             }
         }
-    }
     }
 }

@@ -210,7 +210,7 @@ impl BanglaEngine {
     }
 
     /// Suggestions for Fixed Bangla (`bn-fixed`) and English (`en-qwerty`) while typing `plain_word`.
-    /// Stays empty when idle (Gboard behavior); once typing starts, ranks most-used -> user dict -> BN/EN dict.
+    /// Stays empty when idle (Gboard behavior); strictly matches language script of the active layout.
     pub fn suggestions_for_plain(&self, plain_word: &str, layout: &str) -> Vec<String> {
         if plain_word.is_empty() {
             return Vec::new();
@@ -220,40 +220,54 @@ impl BanglaEngine {
         let norm_plain = if is_ascii { String::new() } else { normalize_bangla(plain_word) };
         let mut results: Vec<String> = Vec::new();
 
-        for entry in self.recent_ranked() {
-            let matches = if is_ascii && entry.word.is_ascii() {
-                entry.word.to_lowercase().starts_with(&lower)
-            } else {
-                normalize_bangla(&entry.word).starts_with(&norm_plain)
-            };
-            if matches && Self::push_unique(&mut results, match_ascii_casing(plain_word, &entry.word), is_ascii) {
-                return results;
-            }
-        }
-
-        for entry in self.dict.iter_user() {
-            let matches = if is_ascii && entry.word.is_ascii() {
-                entry.word.to_lowercase().starts_with(&lower)
-            } else {
-                normalize_bangla(&entry.word).starts_with(&norm_plain)
-            };
-            if matches && Self::push_unique(&mut results, match_ascii_casing(plain_word, &entry.word), is_ascii) {
-                return results;
-            }
-        }
-
-        if layout == "bn-fixed" {
-            for bn in self.dict.iter_bn_prefix(&norm_plain) {
-                if Self::push_unique(&mut results, bn.to_string(), false) {
-                    break;
+        match layout {
+            "en-qwerty" if is_ascii => {
+                for entry in self.recent_ranked() {
+                    if entry.word.is_ascii()
+                        && entry.word.to_lowercase().starts_with(&lower)
+                        && Self::push_unique(&mut results, match_ascii_casing(plain_word, &entry.word), true)
+                    {
+                        return results;
+                    }
+                }
+                for entry in self.dict.iter_user() {
+                    if entry.word.is_ascii()
+                        && entry.word.to_lowercase().starts_with(&lower)
+                        && Self::push_unique(&mut results, match_ascii_casing(plain_word, &entry.word), true)
+                    {
+                        return results;
+                    }
+                }
+                for en in self.dict.iter_en_prefix(&lower) {
+                    if Self::push_unique(&mut results, match_ascii_casing(plain_word, en), true) {
+                        break;
+                    }
                 }
             }
-        } else if layout == "en-qwerty" && is_ascii {
-            for en in self.dict.iter_en_prefix(&lower) {
-                if Self::push_unique(&mut results, match_ascii_casing(plain_word, en), true) {
-                    break;
+            "bn-fixed" if !is_ascii && !norm_plain.is_empty() => {
+                for entry in self.recent_ranked() {
+                    if is_bangla_word(&entry.word)
+                        && normalize_bangla(&entry.word).starts_with(&norm_plain)
+                        && Self::push_unique(&mut results, entry.word.clone(), false)
+                    {
+                        return results;
+                    }
+                }
+                for entry in self.dict.iter_user() {
+                    if is_bangla_word(&entry.word)
+                        && normalize_bangla(&entry.word).starts_with(&norm_plain)
+                        && Self::push_unique(&mut results, entry.word.clone(), false)
+                    {
+                        return results;
+                    }
+                }
+                for bn in self.dict.iter_bn_prefix(&norm_plain) {
+                    if Self::push_unique(&mut results, bn.to_string(), false) {
+                        break;
+                    }
                 }
             }
+            _ => {}
         }
         results
     }
@@ -279,6 +293,9 @@ impl BanglaEngine {
 
         for entry in self.dict.iter_avro_entries() {
             let bn = entry.word.as_str();
+            if !is_bangla_word(bn) {
+                continue;
+            }
             let latin = entry.latin.as_str();
             let has_latin = !latin.is_empty();
             let bn_prefix = bn.starts_with(&primary);
@@ -297,10 +314,12 @@ impl BanglaEngine {
             }
         }
 
-        // 1. Most-used recent words matching prefix OR matched via O(1) matched_bn lookup
+        // 1. Most-used recent Bangla words matching prefix OR matched via O(1) matched_bn lookup
         for entry in self.recent_ranked() {
+            if !is_bangla_word(&entry.word) {
+                continue;
+            }
             let matches_recent = entry.word.starts_with(&primary)
-                || (entry.word.is_ascii() && entry.word.to_lowercase().starts_with(&lower))
                 || matched_bn.contains(entry.word.as_str());
             if matches_recent && Self::push_unique(&mut results, entry.word.clone(), false) {
                 return results;
@@ -316,14 +335,21 @@ impl BanglaEngine {
             }
         }
 
-        // 5. First-character indexed prefix hits across full 34k frequency-ordered Bangla dictionary
+        // 5. Smart phonetic-skeleton matches across ALL 34,093 Bangla words (e.g. dors -> দর্শন/দর্শক, tomar -> তোমার)
+        for bn in self.dict.ranked_bn_phonetic(&primary, &lower, MAX_TYPING_SUGGESTIONS) {
+            if Self::push_unique(&mut results, bn.to_string(), false) {
+                return results;
+            }
+        }
+
+        // 6. First-character indexed exact prefix hits across Bangla dictionary
         for bn in self.dict.iter_bn_prefix(&primary) {
             if Self::push_unique(&mut results, bn.to_string(), false) {
                 return results;
             }
         }
 
-        // 6. Relaxed phonetic-skeleton prefix variants
+        // 7. Relaxed phonetic-skeleton prefix variants from curated Avro pairs
         for bn in skel_prefix {
             if Self::push_unique(&mut results, bn.to_string(), false) {
                 break;
@@ -331,6 +357,10 @@ impl BanglaEngine {
         }
         results
     }
+}
+
+fn is_bangla_word(word: &str) -> bool {
+    word.chars().any(|c| ('\u{0980}'..='\u{09FF}').contains(&c))
 }
 
 /// Computes minimal (backspaces, suffix_to_insert) diff by Unicode scalar value.
@@ -416,5 +446,55 @@ mod tests {
         engine.push_latin("testboard");
         assert!(engine.suggestions().iter().any(|w| w == "টেস্টবোর্ড"));
         assert_eq!(transliterate("aZap"), "অ্যাপ");
+    }
+
+    #[test]
+    fn isolates_english_and_bangla_suggestions_by_layout() {
+        let mut engine = BanglaEngine::new();
+        engine.record_word("ট্রাশ");
+        engine.record_word("অ্যাপ");
+        engine.record_word("আপ");
+        engine.record_word("appreciate");
+        engine.add_user_word("", "ট্রাশ");
+        engine.add_user_word("", "appcustom");
+
+        let en = engine.suggestions_for_plain("app", "en-qwerty");
+        assert!(en.iter().all(|w| w.is_ascii()), "EN leaked non-ASCII: {en:?}");
+        assert!(en.iter().any(|w| w == "appreciate"));
+        assert!(en.iter().any(|w| w == "appcustom"));
+
+        let bn_fixed = engine.suggestions_for_plain("বাং", "bn-fixed");
+        assert!(bn_fixed.iter().all(|w| !w.is_ascii()), "BN fixed leaked ASCII: {bn_fixed:?}");
+
+        engine.push_latin("app");
+        let avro = engine.suggestions();
+        assert!(avro.iter().all(|w| !w.is_ascii()), "Avro leaked ASCII: {avro:?}");
+    }
+
+    #[test]
+    fn gives_smart_avro_phonetic_suggestions_from_full_dict() {
+        let mut engine = BanglaEngine::new();
+        for (latin, expected) in [
+            ("dors", "দর্শন"),
+            ("dorshon", "দর্শন"),
+            ("dhonnobad", "ধন্যবাদ"),
+            ("korbo", "করবো"),
+            ("tomar", "তোমার"),
+            ("bhalo", "ভালো"),
+            ("kemon", "কেমন"),
+            ("sundor", "সুন্দর"),
+            ("amader", "আমাদের"),
+            ("bangla", "বাংলা"),
+            ("shobai", "সবাই"),
+            ("jabo", "যাবো"),
+        ] {
+            engine.clear();
+            engine.push_latin(latin);
+            let res = engine.suggestions();
+            assert!(
+                res.iter().any(|w| w == expected),
+                "Avro '{latin}' missed '{expected}'; got {res:?}"
+            );
+        }
     }
 }

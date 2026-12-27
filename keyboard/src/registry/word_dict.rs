@@ -1,4 +1,6 @@
-use super::bangla_phonetic::phonetic_skeleton;
+use super::bangla_phonetic::{
+    bn_word_skeleton, latin_vowel_sig, latin_word_skeleton, phonetic_skeleton, score_bn_candidate,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -62,10 +64,17 @@ fn build_first_char_index(words: &[String]) -> HashMap<char, Vec<u32>> {
 /// - frequency-ordered Bangla vocabulary (`bangla_words.txt`, 34,093 words) with first-char index
 /// - frequency-ordered English vocabulary (`english_words.txt`, 12,061 words) with first-char index
 /// - user-saved custom words with O(1) `user_set` lookup and precomputed phonetic skeletons
+fn prefix2_key(skel: &str) -> Option<u16> {
+    let b = skel.as_bytes();
+    if b.len() >= 2 { Some(((b[0] as u16) << 8) | (b[1] as u16)) } else { None }
+}
+
 pub struct WordDict {
     bangla_pairs: Vec<AvroEntry>,
     bangla_words: Vec<String>,
     bangla_index: HashMap<char, Vec<u32>>,
+    bn_skel_exact: HashMap<String, Vec<u32>>,
+    bn_skel_prefix2: HashMap<u16, Vec<u32>>,
     bangla_set: HashSet<String>,
     english_words: Vec<String>,
     english_index: HashMap<char, Vec<u32>>,
@@ -103,6 +112,18 @@ impl WordDict {
             bangla_set.insert(pair.word.clone());
         }
         let bangla_index = build_first_char_index(&bangla_words);
+        let mut bn_skel_exact: HashMap<String, Vec<u32>> = HashMap::with_capacity(24_000);
+        let mut bn_skel_prefix2: HashMap<u16, Vec<u32>> = HashMap::with_capacity(600);
+        for (i, word) in bangla_words.iter().enumerate() {
+            let sk = bn_word_skeleton(word);
+            if sk.is_empty() {
+                continue;
+            }
+            if let Some(p2) = prefix2_key(&sk) {
+                bn_skel_prefix2.entry(p2).or_default().push(i as u32);
+            }
+            bn_skel_exact.entry(sk).or_default().push(i as u32);
+        }
 
         let mut english_words = Vec::with_capacity(12_500);
         let mut english_set = HashSet::with_capacity(12_500);
@@ -118,6 +139,8 @@ impl WordDict {
             bangla_pairs,
             bangla_words,
             bangla_index,
+            bn_skel_exact,
+            bn_skel_prefix2,
             bangla_set,
             english_words,
             english_index,
@@ -201,6 +224,47 @@ impl WordDict {
     /// Iterates precomputed user entries followed by curated Avro phonetic pairs.
     pub fn iter_avro_entries(&self) -> impl Iterator<Item = &AvroEntry> {
         self.user.iter().chain(self.bangla_pairs.iter())
+    }
+
+    /// Returns smart phonetically-ranked Bangla words across the full 34k dictionary for Avro `latin`.
+    pub fn ranked_bn_phonetic(&self, primary: &str, latin: &str, limit: usize) -> Vec<&str> {
+        let sk = latin_word_skeleton(latin);
+        if sk.is_empty() {
+            return Vec::new();
+        }
+        let mut seen: HashSet<u32> = HashSet::with_capacity(64);
+        let mut scored: Vec<(f32, u32)> = Vec::with_capacity(64);
+        let lat_vowels = latin_vowel_sig(latin);
+
+        if let Some(exact) = self.bn_skel_exact.get(&sk) {
+            for &idx in exact.iter().take(28) {
+                if seen.insert(idx) {
+                    let s = score_bn_candidate(&self.bangla_words[idx as usize], idx as usize, primary, &lat_vowels, true);
+                    scored.push((s, idx));
+                }
+            }
+        }
+        if sk.len() >= 2 {
+            if let Some(p2) = prefix2_key(&sk).and_then(|k| self.bn_skel_prefix2.get(&k)) {
+                for &idx in p2 {
+                    if seen.contains(&idx) {
+                        continue;
+                    }
+                    let word = &self.bangla_words[idx as usize];
+                    let wsk = bn_word_skeleton(word);
+                    if wsk.starts_with(&sk) && wsk.len() <= sk.len() + 2 {
+                        seen.insert(idx);
+                        let s = score_bn_candidate(word, idx as usize, primary, &lat_vowels, false);
+                        scored.push((s, idx));
+                        if scored.len() >= 96 {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        scored.into_iter().take(limit).map(|(_, idx)| self.bangla_words[idx as usize].as_str()).collect()
     }
 
     /// True O(1) dictionary membership check across Bangla, English, and custom user words.

@@ -39,6 +39,173 @@ pub fn phonetic_skeleton(input: &str) -> String {
     out
 }
 
+fn push_dedup(out: &mut String, ch: char) {
+    if out.as_bytes().last() != Some(&(ch as u8)) {
+        out.push(ch);
+    }
+}
+
+/// Canonical consonant-class skeleton for Bangla words (strips vowels except initial vowel class,
+/// hasant, chandrabindu, nukta, and post-hasant y-phala `্য` so `ধন্যবাদ` matches `dhonnobad`).
+pub fn bn_word_skeleton(word: &str) -> String {
+    let mut out = String::with_capacity(word.len() / 2);
+    let mut chars = word.chars().peekable();
+    while let Some(ch) = chars.next() {
+        // Normalize deprecated precomposed nukta chars on the fly.
+        let ch = match ch {
+            '\u{09DC}' => 'ড',
+            '\u{09DD}' => 'ঢ',
+            '\u{09DF}' => 'য',
+            other => other,
+        };
+        if ch == '্' && chars.peek() == Some(&'য') {
+            chars.next();
+            continue;
+        }
+        if matches!(ch, '্' | 'ঁ' | 'ঃ' | '়' | 'া' | 'ি' | 'ী' | 'ু' | 'ূ' | 'ৃ' | 'ে' | 'ৈ' | 'ো' | 'ৌ') {
+            continue;
+        }
+        if let Some(v) = match ch {
+            'অ' | 'আ' | 'ও' => Some('a'),
+            'ই' | 'ঈ' => Some('i'),
+            'উ' | 'ঊ' => Some('u'),
+            'এ' | 'ঐ' | 'ঔ' | 'ঋ' => Some('e'),
+            _ => None,
+        } {
+            if out.is_empty() {
+                out.push(v);
+            }
+            continue;
+        }
+        let mapped = match ch {
+            'শ' | 'ষ' | 'স' => Some('s'),
+            'জ' | 'য' | 'ঝ' => Some('j'),
+            'ন' | 'ণ' | 'ঞ' => Some('n'),
+            'ঙ' | 'ং' => Some('N'),
+            'ত' | 'ৎ' | 'ট' | 'থ' | 'ঠ' => Some('t'),
+            'দ' | 'ড' | 'ধ' | 'ঢ' => Some('d'),
+            'ক' | 'খ' => Some('k'),
+            'গ' | 'ঘ' => Some('g'),
+            'চ' | 'ছ' => Some('c'),
+            'প' | 'ফ' => Some('p'),
+            'ব' | 'ভ' => Some('b'),
+            'ম' => Some('m'),
+            'র' => Some('r'),
+            'ল' => Some('l'),
+            'হ' => Some('h'),
+            _ => None,
+        };
+        if let Some(m) = mapped {
+            push_dedup(&mut out, m);
+        }
+    }
+    out
+}
+
+/// Maps Latin Avro input to the exact same canonical consonant-class skeleton as `bn_word_skeleton`.
+pub fn latin_word_skeleton(input: &str) -> String {
+    let mut s = input.to_lowercase().replace('`', "");
+    for (from, to) in [
+        ("kkh", "k"), ("ksh", "k"), ("chh", "c"), ("ng", "N"),
+        ("ph", "p"), ("bh", "b"), ("kh", "k"), ("gh", "g"),
+        ("th", "t"), ("dh", "d"), ("ch", "c"), ("jh", "j"),
+        ("sh", "s"), ("rr", "r"), ("rh", "r"), ("rri", "r"),
+    ] {
+        s = s.replace(from, to);
+    }
+    let mut out = String::with_capacity(s.len());
+    for (i, ch) in s.chars().enumerate() {
+        if matches!(ch, 'a' | 'e' | 'i' | 'o' | 'u') {
+            if i == 0 {
+                out.push(match ch {
+                    'a' | 'o' => 'a',
+                    'i' => 'i',
+                    'u' => 'u',
+                    _ => 'e',
+                });
+            }
+            continue;
+        }
+        match ch {
+            'q' | 'k' => push_dedup(&mut out, 'k'),
+            'z' | 'y' | 'j' => push_dedup(&mut out, 'j'),
+            'f' | 'p' => push_dedup(&mut out, 'p'),
+            'v' | 'w' | 'b' => push_dedup(&mut out, 'b'),
+            'x' => { push_dedup(&mut out, 'k'); push_dedup(&mut out, 's'); }
+            't' | 'd' | 'g' | 'c' | 'm' | 'n' | 'r' | 'l' | 's' | 'h' | 'N' => push_dedup(&mut out, ch),
+            _ => {}
+        }
+    }
+    out
+}
+
+pub fn bn_vowel_sig(word: &str) -> String {
+    let mut out = String::new();
+    for ch in word.chars() {
+        match ch {
+            'আ' | 'া' => out.push('a'),
+            'ই' | 'ঈ' | 'ি' | 'ী' => out.push('i'),
+            'উ' | 'ঊ' | 'ু' | 'ূ' => out.push('u'),
+            'এ' | 'ে' => out.push('e'),
+            'ও' | 'ো' => out.push('o'),
+            'ঐ' | 'ৈ' => out.push_str("oi"),
+            'ঔ' | 'ৌ' => out.push_str("ou"),
+            _ => {}
+        }
+    }
+    out
+}
+
+pub fn latin_vowel_sig(input: &str) -> String {
+    let s = input
+        .to_lowercase()
+        .replace("aa", "a")
+        .replace("ee", "i")
+        .replace("ii", "i")
+        .replace("oo", "u")
+        .replace("uu", "u");
+    s.chars().filter(|c| matches!(c, 'a' | 'e' | 'i' | 'o' | 'u')).collect()
+}
+
+fn first_base_char(word: &str) -> Option<char> {
+    word.chars().find(|c| !matches!(c, '্' | 'ঁ' | 'ঃ' | '়' | 'া' | 'ি' | 'ী' | 'ু' | 'ূ' | 'ৃ' | 'ে' | 'ৈ' | 'ো' | 'ৌ'))
+}
+
+/// Scores a Bangla dictionary candidate against the Avro preview, Latin vowel profile, and word frequency.
+pub fn score_bn_candidate(cand: &str, rank_idx: usize, primary: &str, lat_vowels: &str, exact_sk: bool) -> f32 {
+    let mut s = 0.0_f32;
+    if cand == primary {
+        s += 100.0;
+    } else if cand.starts_with(primary) {
+        s += 55.0;
+    }
+    if first_base_char(primary).is_some() && first_base_char(primary) == first_base_char(cand) {
+        s += 14.0;
+    }
+    let shared = primary.chars().zip(cand.chars()).take_while(|(a, b)| a == b).count();
+    s += (shared as f32) * 8.0;
+    if exact_sk {
+        s += 26.0;
+    }
+    if !lat_vowels.is_empty() {
+        let cv = bn_vowel_sig(cand);
+        if cv == lat_vowels {
+            s += 26.0;
+        } else if cv.starts_with(lat_vowels) {
+            s += 14.0;
+        } else if !cv.is_empty() && lat_vowels.starts_with(&cv) {
+            s += 6.0;
+        }
+    }
+    s -= (rank_idx as f32) * 0.0014;
+    let cand_len = cand.chars().count();
+    let pri_len = primary.chars().count();
+    if cand_len > pri_len + 4 {
+        s -= ((cand_len - pri_len - 4) as f32) * 2.5;
+    }
+    s
+}
+
 /// Core Avro-compatible phonetic converter with:
 /// - Multi-char patterns (`rri`, `kkh`, `ksh`, `chh`, `Sh`, `Th`, `Dh`, `NG`, `Ng`, `ng`)
 /// - Long vowels (`aa`/`Aa`/`AA`, `ee`, `ii`, `oo`, `uu`) and y-phala (`aZa`/`aZ`/`oZ`)

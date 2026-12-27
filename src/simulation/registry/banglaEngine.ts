@@ -332,18 +332,20 @@ export function getPlainSuggestions(
     includeBnDictOrMode === true ? "bn" : includeBnDictOrMode === false ? "none" : includeBnDictOrMode;
   const rankedRecent = rankRecentWords(recentWords);
   if (!plainWord) {
-    return rankedRecent.slice(0, 5).map((r) => r.word);
+    return [];
   }
   const MAX_TYPING_SUGGESTIONS = 18;
   const lower = plainWord.toLowerCase();
   const isPlainAscii = /^[\x00-\x7F]+$/.test(plainWord);
+  const isBangla = (w: string): boolean => /[\u0980-\u09FF]/.test(w);
+  const isAscii = (w: string): boolean => /^[\x00-\x7F]+$/.test(w);
   const normPlain = isPlainAscii ? "" : normalizeBangla(plainWord);
   const results: string[] = [];
 
   const pushUnique = (raw: string): boolean => {
     const candidate = matchAsciiCasing(plainWord, raw);
     const dup = results.some((r) =>
-      isPlainAscii && /^[\x00-\x7F]+$/.test(r) && /^[\x00-\x7F]+$/.test(candidate)
+      isPlainAscii && isAscii(r) && isAscii(candidate)
         ? r.toLowerCase() === candidate.toLowerCase()
         : r === candidate
     );
@@ -351,38 +353,41 @@ export function getPlainSuggestions(
     return results.length >= MAX_TYPING_SUGGESTIONS;
   };
 
-  for (const entry of rankedRecent) {
-    const matches =
-      isPlainAscii && /^[\x00-\x7F]+$/.test(entry.word)
-        ? entry.word.toLowerCase().startsWith(lower)
-        : normalizeBangla(entry.word).startsWith(normPlain);
-    if (matches && pushUnique(entry.word)) return results;
-  }
-
-  for (const entry of userDict) {
-    const matches =
-      isPlainAscii && /^[\x00-\x7F]+$/.test(entry.word)
-        ? entry.word.toLowerCase().startsWith(lower)
-        : normalizeBangla(entry.word).startsWith(normPlain);
-    if (matches && pushUnique(entry.word)) return results;
-  }
-
-  if (mode === "bn") {
-    for (const bn of BANGLA_WORDS) {
-      if (bn.startsWith(normPlain) && pushUnique(bn)) break;
+  if (mode === "en" && isPlainAscii) {
+    for (const entry of rankedRecent) {
+      if (isAscii(entry.word) && entry.word.toLowerCase().startsWith(lower) && pushUnique(entry.word)) {
+        return results;
+      }
     }
-  } else if (mode === "en" && isPlainAscii) {
+    for (const entry of userDict) {
+      if (isAscii(entry.word) && entry.word.toLowerCase().startsWith(lower) && pushUnique(entry.word)) {
+        return results;
+      }
+    }
     for (const en of ENGLISH_DICTIONARY) {
       if (en.startsWith(lower) && pushUnique(en)) break;
+    }
+  } else if (mode === "bn" && !isPlainAscii && normPlain) {
+    for (const entry of rankedRecent) {
+      if (isBangla(entry.word) && normalizeBangla(entry.word).startsWith(normPlain) && pushUnique(entry.word)) {
+        return results;
+      }
+    }
+    for (const entry of userDict) {
+      if (isBangla(entry.word) && normalizeBangla(entry.word).startsWith(normPlain) && pushUnique(entry.word)) {
+        return results;
+      }
+    }
+    for (const bn of BANGLA_WORDS) {
+      if (bn.startsWith(normPlain) && pushUnique(bn)) break;
     }
   }
   return results;
 }
 
 /**
- * Returns live phonetic + matching recent/dictionary candidates while typing.
- * When idle (empty buffer), returns only the user's recent most-used words
- * (empty on first launch — zero hardcoded defaults).
+ * Returns live phonetic + matching recent/dictionary Bangla candidates while typing.
+ * Stays empty when idle until typing begins (Gboard behavior).
  */
 export function getBanglaSuggestions(
   buffer: string,
@@ -391,7 +396,7 @@ export function getBanglaSuggestions(
 ): string[] {
   const rankedRecent = rankRecentWords(recentWords);
   if (!buffer) {
-    return rankedRecent.slice(0, 5).map((r) => r.word);
+    return [];
   }
 
   const lower = buffer.toLowerCase();
@@ -418,12 +423,12 @@ export function getBanglaSuggestions(
       );
     });
 
-  // 1. Most-used recent words matching prefix OR matching this phonetic dictionary input
+  const isBangla = (w: string): boolean => /[\u0980-\u09FF]/.test(w);
+
+  // 1. Most-used recent Bangla words matching prefix OR matching this phonetic dictionary input
   for (const entry of rankedRecent) {
-    const matchesRecent =
-      entry.word.startsWith(primary) ||
-      entry.word.toLowerCase().startsWith(lower) ||
-      dictMatch(entry.word);
+    if (!isBangla(entry.word)) continue;
+    const matchesRecent = entry.word.startsWith(primary) || dictMatch(entry.word);
     if (matchesRecent && !results.includes(entry.word)) {
       results.push(entry.word);
       if (results.length >= MAX_TYPING_SUGGESTIONS) return results;
